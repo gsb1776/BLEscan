@@ -36,6 +36,9 @@ float gyroBiasX = 0;
 float gyroBiasY = 0;
 float gyroBiasZ = 0;
 
+// To prevent LCD issues
+static bool lcdReady = false;
+
 // Movement sensitivity
 const float ACC_THRESHOLD = 0.08;  // g
 const float GYRO_THRESHOLD = 2.0;  // degrees/second
@@ -75,6 +78,7 @@ void initPins() {
   lcd.init();
   lcd.backlight();
   lcd.clear();
+  lcdReady = true;
 }
 
 void rotaryISR()
@@ -157,6 +161,7 @@ void updateLed()
 // Write to LCD
 void updateDisplay(const char* text)
 {
+  if (!lcdReady) return;
   const char* ptr = text;
 
   for (int row = 0; row < 4; row++) {

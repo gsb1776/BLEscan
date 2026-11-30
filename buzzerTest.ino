@@ -6,18 +6,19 @@ const unsigned int FREQ_STEP   = 40;    // Hz per encoder click (0..100 -> 200..
 const unsigned long MOVE_POLL_MS = 50;  // how often to read the MPU6050
 const unsigned long SETTLE_MS    = 500; // must be still this long before resuming
 
-// void setup()
-// {
-//   Serial.begin(9600);
-//   while (!Serial)
-//     ;
+void setup()
+{
+  // IMPORTANT: Make sure to unplug and replug if you get missing MCU messages
+  Serial.begin(9600);
+  while (!Serial) ;
 
-//   loop();
-//   //initializeSystem();
-//   //  testAll();
-//   //  testTurns();
-//   //  while(true);
-// }
+  Wire.begin();
+  initPins();
+  Serial.println("initPins done");
+
+  calibrateGyroscope();
+  Serial.println("calibration done");
+}
 
 void buzzerTask() {
   static bool initialized = false;
