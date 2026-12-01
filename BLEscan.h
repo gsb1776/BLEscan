@@ -15,7 +15,7 @@ extern uint8_t encoderState;
 
 extern int selected;
 extern bool buttonDown;
-extern int mode;
+extern bool mode;
 
 // Definitions for scanning
 #define MAX_DEVICES 32
@@ -51,6 +51,6 @@ void updateTarget();
 // Returns 0 for not found
 int scanForTarget(String target, bool wifi);
 // Smooth found RSSI vals to a 1-100 scale
-void uppdateRssi(int rssi);
+void updateRssi(int rssi);
 // Hit piezo buzzer with frequency for RSSI dist
 void updateBuzzer(unsigned int frequency);

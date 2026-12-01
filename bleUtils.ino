@@ -30,7 +30,7 @@ uint8_t encoderState = 0;
 
 int  selected = 0;       // number shown at the top of the list, used to choose target. Resets on new full scan
 bool buttonDown = false;   // true while the button is held
-bool  mode = false;       // 0 is wifi, 1 is BLE
+bool mode = false;       // 0 is wifi, 1 is BLE
 
 // Accelerometer definitions
 #define MPU_ADDR 0x68
@@ -65,17 +65,12 @@ bool mpuAlive(const char* label) {
   return err == 0 && got == 1;
 }
 
+// Helper to make sure BLE boots up correctly
 void initBLE() {
-  static bool bleReady = false;
-  while True {
+  while (true) {
     if (BLE.begin()) {
-      return true;
+      return;
     }
-    
-  }
-  if (!bleReady) {
-    if (!BLE.begin()) { Serial.println("[BLE] init failed"); return 0; }
-    bleReady = true;
   }
 }
 
@@ -142,7 +137,7 @@ void updateTarget()
   // Update local encoder value
   if (changed) {
     // Try using device count, which updates dynamically, for the limit to encoder
-    int range = device_count + 1;
+    int range = deviceCount + 1;
     int steps = counts / COUNTS_PER_STEP;
     selected  = ((steps % range) + range) % range;   // wrap in both directions
   }
@@ -164,7 +159,7 @@ void updateTarget()
 
     if (pressedNow && !buttonDown) {
       buttonDown = true;
-      mode = !mode
+      mode = !mode;
       updateLed();
       Serial.print("Mode: ");
       Serial.println(mode);
@@ -400,6 +395,7 @@ int scanForTarget(String target, bool wifi) {
   } else {
 
     Serial.println("[BLE] scanning...");
+    // Not targeted but could change later
     BLE.scan();
     unsigned long start = millis();
     while (millis() - start < 3000) {
@@ -447,7 +443,9 @@ int scanForTarget(String target, bool wifi) {
 }
 
 // Smooth found RSSI vals
-void uppdateRssi(int rssi);
+void updateRssi(int rssi) {
+  Serial.println("placeholder");
+}
 
 // Hit piezo buzzer with frequency for RSSI dist
 void updateBuzzer(unsigned int frequency) {
