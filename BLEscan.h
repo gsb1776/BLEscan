@@ -7,6 +7,24 @@
 // #include <BLEScan.h>
 // #include <BLEAdvertisedDevice.h>
 
+typedef enum {
+  s_IDLE = 1,
+  s_SCAN_CALC = 2,
+  s_TRACK= 3,
+  s_SIG_LOST = 4,
+  s_BROWSE = 5,
+  s_UPDATE = 6,
+} fsm_state;
+
+typedef struct {
+  String target;
+  bool mode;
+  int rssi;
+  int smoothedRssi;
+  unsigned long savedClock;
+  fsm_state state;
+} full_state;
+
 extern volatile int rotaryCounter;
 extern volatile bool rotaryChanged;
 extern volatile bool buttonPending;
