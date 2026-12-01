@@ -1,6 +1,9 @@
 #include <Wire.h>
 #include <LiquidCrystal_I2C.h>
 #include <math.h>
+// Necessary scanning packages
+#include <ArduinoBLE.h>
+#include <WiFiS3.h>
 #include "BLEscan.h"
 
 // LCD definition
@@ -16,7 +19,7 @@ LiquidCrystal_I2C lcd(0x27, 20, 4);
 #define PIEZO D7
 
 // NEEDS MODIFICATION later to match the specs of scanner
-const int MAX_VALUE = 100;   // list goes 0..10, then wraps around
+// MAX redefines each time we scan
 const int COUNTS_PER_STEP = 4;    // raw encoder pulses per click
 
 volatile int rotaryCounter = 0;
@@ -25,9 +28,9 @@ volatile bool buttonPending = false; // if button has been dealt with yet
 volatile unsigned long buttonEdgeTime = 0;
 uint8_t encoderState = 0;
 
-int  selected = 0;       // number shown at the top of the list
+int  selected = 0;       // number shown at the top of the list, used to choose target. Resets on new full scan
 bool buttonDown = false;   // true while the button is held
-int  colorMode = 0;       // 0 = red, 1 = green, 2 = blue
+bool  mode = false;       // 0 is wifi, 1 is BLE
 
 // Accelerometer definitions
 #define MPU_ADDR 0x68
@@ -36,12 +39,18 @@ float gyroBiasX = 0;
 float gyroBiasY = 0;
 float gyroBiasZ = 0;
 
-// To prevent LCD issues
+// To prevent LCD issues we were having with SPI
 static bool lcdReady = false;
 
 // Movement sensitivity
 const float ACC_THRESHOLD = 0.08;  // g
 const float GYRO_THRESHOLD = 2.0;  // degrees/second
+
+// To store scan outputs
+String deviceList[MAX_DEVICES];
+int deviceCount = 0;
+// 
+int target_strength = 0;
 
 bool mpuAlive(const char* label) {
   Wire.beginTransmission(MPU_ADDR);
@@ -54,6 +63,20 @@ bool mpuAlive(const char* label) {
   Serial.print(" got=");   Serial.print(got);
   Serial.print(" id=0x");  Serial.println(id, HEX);
   return err == 0 && got == 1;
+}
+
+void initBLE() {
+  static bool bleReady = false;
+  while True {
+    if (BLE.begin()) {
+      return true;
+    }
+    
+  }
+  if (!bleReady) {
+    if (!BLE.begin()) { Serial.println("[BLE] init failed"); return 0; }
+    bleReady = true;
+  }
 }
 
 void initPins() {
@@ -108,7 +131,7 @@ void buttonISR()
 }
 
 // Update variables for readings of button/encoder seen in ISR
-void getReadings()
+void updateTarget()
 {
   noInterrupts();
   bool changed = rotaryChanged;
@@ -118,7 +141,8 @@ void getReadings()
 
   // Update local encoder value
   if (changed) {
-    int range = MAX_VALUE + 1;
+    // Try using device count, which updates dynamically, for the limit to encoder
+    int range = device_count + 1;
     int steps = counts / COUNTS_PER_STEP;
     selected  = ((steps % range) + range) % range;   // wrap in both directions
   }
@@ -140,10 +164,10 @@ void getReadings()
 
     if (pressedNow && !buttonDown) {
       buttonDown = true;
-      colorMode = (colorMode + 1) % 3;
+      mode = !mode
       updateLed();
-      Serial.print("Color mode: ");
-      Serial.println(colorMode);
+      Serial.print("Mode: ");
+      Serial.println(mode);
     }
     else if (!pressedNow) {
       buttonDown = false;
@@ -153,9 +177,10 @@ void getReadings()
 
 void updateLed()
 {
-  analogWrite(LED_RED,   colorMode == 0 ? 255 : 0);
-  analogWrite(LED_GREEN, colorMode == 1 ? 255 : 0);
-  analogWrite(LED_BLUE,  colorMode == 2 ? 255 : 0);
+  // COMMENTED OUT - NEEDS TO BE REVISED WITH RSSI SMOOTHING
+  // analogWrite(LED_RED,   colorMode == 0 ? 255 : 0);
+  // analogWrite(LED_GREEN, colorMode == 1 ? 255 : 0);
+  // analogWrite(LED_BLUE,  colorMode == 2 ? 255 : 0);
 }
 
 // Write to LCD
@@ -340,17 +365,89 @@ bool getMoveReading() {
   return moving;
 }
 
-// Update our list based on scan results
-void updateDeviceList();
+// Add an identifier to the list if it's new and there's room
+static void addToList(String id) {
+  if (id.length() == 0 || deviceCount >= MAX_DEVICES) return;
+  for (int i = 0; i < deviceCount; i++) {
+    if (deviceList[i] == id) return;           // already have it
+  }
+  deviceList[deviceCount++] = id;
+}
 
-// Update our current target based on rotary rotation or button toggle
-void updateTarget();
+int scanForTarget(String target, bool wifi) {
+  bool listMode = (target.length() == 0);
+  int rssi = 0;
 
-// Scan for target on either BLE or wifi
-void scanForTarget();
+  if (listMode) deviceCount = 0;               // start a fresh list
+
+  // Wifi mode first, mode == 0 
+  if (!mode) {
+    Serial.println("[WiFi] scanning...");
+    // Not a targeted scan but could change it
+    int n = WiFi.scanNetworks();
+    for (int i = 0; i < n; i++) {
+      String ssid = String(WiFi.SSID(i));
+      if (listMode) {
+        addToList(ssid);
+      } else if (ssid == target) {
+        rssi = WiFi.RSSI(i);
+        Serial.print("[WiFi] FOUND ");
+        Serial.print(target);
+        Serial.print("  RSSI=");
+        Serial.println(rssi);
+      }
+    }
+  } else {
+
+    Serial.println("[BLE] scanning...");
+    BLE.scan();
+    unsigned long start = millis();
+    while (millis() - start < 3000) {
+      BLEDevice d = BLE.available();
+      if (!d) continue;
+
+      String name = d.localName();
+      String addr = d.address();
+
+      if (listMode) {
+        addToList(name.length() ? name : addr);
+      } else if (name == target || addr == target) {
+        rssi = d.rssi();
+        Serial.print("[BLE] FOUND ");
+        Serial.print(name);
+        Serial.print("  addr=");
+        Serial.print(addr);
+        Serial.print("  RSSI=");
+        Serial.println(rssi);
+      }
+    }
+    BLE.stopScan();
+  }
+
+  if (listMode) {
+    Serial.print("[scan] ");
+    Serial.print(deviceCount);
+    Serial.println(" devices stored");
+    for (int i = 0; i < deviceCount; i++) {
+      Serial.print("  ");
+      Serial.print(i);
+      Serial.print(": ");
+      Serial.println(deviceList[i]);
+    }
+    return deviceCount;
+  }
+
+  if (rssi == 0) {
+    Serial.println("[scan] target not found");
+    target_strength = 0;
+  } else {
+    updateRssi(rssi);
+  }
+  return rssi;
+}
 
 // Smooth found RSSI vals
-void uppdateRssi();
+void uppdateRssi(int rssi);
 
 // Hit piezo buzzer with frequency for RSSI dist
 void updateBuzzer(unsigned int frequency) {
@@ -360,6 +457,3 @@ void updateBuzzer(unsigned int frequency) {
     noTone(PIEZO);
   }
 }
-
-// Flip the mode
-void nextMode();

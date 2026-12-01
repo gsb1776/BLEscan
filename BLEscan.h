@@ -1,3 +1,7 @@
+// Prevents double definition of .h which was an error in development
+#pragma once
+#include <Arduino.h>
+
 #define TESTING
 // #include <BLEDevice.h>
 // #include <BLEScan.h>
@@ -11,30 +15,18 @@ extern uint8_t encoderState;
 
 extern int selected;
 extern bool buttonDown;
-extern int colorMode;
+extern int mode;
 
-// typedef enum
-// {
-//     s_IDLE = 1,
-//     s_SCAN = 2,
-//     s_TRACK = 3,
-//     s_SIGNAL_LOST = 4,
-//     s_BROWSE = 5,
-//     s_UPDATE_MODE = 6,
-// } fsm_state;
-
-// typedef struct
-// {
-//     uint8_t target;
-//     // BLEAdvertisedDevice deviceList;
-//     float smoothedRssi;
-//     byte savedClock;
-//     unsigned long mode;
-// } full_state;
+// Definitions for scanning
+#define MAX_DEVICES 32
+extern String deviceList[MAX_DEVICES];
+extern int deviceCount;
 
 /*
  * Utilities
  */
+// Init BLE
+void initBLE();
 // Set up pins for LED, encoder, button, turn on screen and start I2C
 void initPins();
 // Handle rotary interrupt
@@ -50,17 +42,15 @@ void calibrateGyroscope();
 // Push to display with text chars
 void updateDisplay(const char* text);
 // Get a move reading as a T for moving or F for still
-// Uses I2C
+// Uses I2C for accelerometer, daisy-chained
 bool getMoveReading();
 // Update our list based on scan results
-void updateDeviceList();
-// Update our current target based on rotary rotation or button toggle
 void updateTarget();
 // Scan for target on either BLE or wifi
-void scanForTarget();
-// Smooth found RSSI vals
-void uppdateRssi();
+// If target is empty, updates device list, otherwise returns RSSI
+// Returns 0 for not found
+int scanForTarget(String target, bool wifi);
+// Smooth found RSSI vals to a 1-100 scale
+void uppdateRssi(int rssi);
 // Hit piezo buzzer with frequency for RSSI dist
-void updateBuzzer();
-// Flip the mode
-void nextMode();
+void updateBuzzer(unsigned int frequency);
