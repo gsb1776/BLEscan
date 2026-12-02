@@ -139,6 +139,8 @@ unsigned long lastUpdateTime(String target) {
 }
 
 int updateWifi(String target) {
+  // end any active BLE process
+  BLE.end();
   bool listMode = (target.length() == 0);
 
   if (listMode) {

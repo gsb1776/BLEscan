@@ -72,6 +72,7 @@ void resetEsp() {
   static const char RESET[] = "AT+RESET\n";
   Serial2.write(RESET, sizeof(RESET) - 1);
   Serial2.flush();
+  Serial2.end();
   delay(2000);                              // give the ESP time to reboot before touching BLE
 }
 
