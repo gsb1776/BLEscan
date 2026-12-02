@@ -75,6 +75,6 @@ int updateBLE(String target);
 // Update wifi with target, if blank populates new list
 int updateWifi(String target);
 // Smooth found RSSI vals to a 1-100 scale
-int updateRssi(int rssi);
+int updateRssi(int rssi, int t, int id)
 // Shut off BLE processes
 void stopBLE();

@@ -202,7 +202,7 @@ int updateWifi(String target) {
 }
 
 // Smooth found RSSI vals
-int updateRssi(int rssi) {
+int updateRssi(int rssi, int t, int id) {
   // Needs to be modified for BLE or have a separate scale there
   const int RSSI_WEAK   = -50;   // dBm that maps to 0
   const int RSSI_STRONG = -70;    // dBm that maps to 100
