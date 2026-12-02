@@ -1,10 +1,10 @@
 #include "BLEscan.h"
 #include <Wire.h>
 
-// update device list
-int updateDeviceList(int mode) {
-  return scanForTarget("", mode);
-}
+// // update device list
+// int updateDeviceList(int mode) {
+//   return scanForTarget("", mode);
+// }
 
 // get device given idx
 String deviceAt(int i) {
@@ -46,40 +46,40 @@ const char* lostScreen() {
 
 /* --------------------------------- */
 
-void loop()
-{
-  static full_state fs = {
-    "", // target device
-    true, // mode TODO double-check init value
-    0,
-    0,
-    millis(),                   // savedClock
-    s_IDLE                      // state
-  };
+// void loop()
+// {
+//   static full_state fs = {
+//     "", // target device
+//     true, // mode TODO double-check init value
+//     0,
+//     0,
+//     millis(),                   // savedClock
+//     s_IDLE                      // state
+//   };
 
-  // detect edge on button push
-  static bool prevButton = false;
-  bool curButton = false;
-  if (digitalRead(2) == HIGH)
-  {
-    if (!prevButton)
-    {
-      curButton = true;
-    }
-    prevButton = true;
-  }
-  else
-  {
-    prevButton = false;
-  }
+//   // detect edge on button push
+//   static bool prevButton = false;
+//   bool curButton = false;
+//   if (digitalRead(2) == HIGH)
+//   {
+//     if (!prevButton)
+//     {
+//       curButton = true;
+//     }
+//     prevButton = true;
+//   }
+//   else
+//   {
+//     prevButton = false;
+//   }
 
-  // check if moved (note rotaryChanged and rotaryCounter are globals)
-  bool moved = getMoveReading();
+//   // check if moved (note rotaryChanged and rotaryCounter are globals)
+//   bool moved = getMoveReading();
 
-  fs = updateSM(fs, curButton, moved, rotaryChanged, rotaryCounter, millis());
+//   fs = updateSM(fs, curButton, moved, rotaryChanged, rotaryCounter, millis());
 
-  delay(10);
-}
+//   delay(10);
+// }
 
 /*
  * Takes in a struct representing the current SM state and state variables, as well as the three inputs
@@ -100,7 +100,7 @@ full_state updateSM(full_state currState, bool button, bool moved, bool rotaryCh
   case s_IDLE:
     // t 1-5
     if (rotaryChanged) {
-      updateDeviceList(mode);
+      //updateDeviceList(mode);
       updateDisplay(deviceListScreen(rotaryPos));
       ret.target = deviceAt(rotaryPos);
       ret.savedClock = clock;
@@ -110,7 +110,7 @@ full_state updateSM(full_state currState, bool button, bool moved, bool rotaryCh
   case s_SCAN_CALC:
     // t 2-2
     if (!foundTarget && clock-savedClock < 3000 && !button && !rotaryChanged) {
-      ret.rssi = scanForTarget(ret.target, ret.mode); 
+      // ret.rssi = scanForTarget(ret.target, ret.mode); 
     }
     // t 2-3
     else if (foundTarget && !button && !rotaryChanged){
@@ -174,7 +174,7 @@ full_state updateSM(full_state currState, bool button, bool moved, bool rotaryCh
       updateDisplay(searchingScreen(ret.target));
       ret.smoothedRssi = 0; 
       ret.savedClock = clock;
-      ret.rssi = scanForTarget(ret.target, ret.mode); 
+      // ret.rssi = scanForTarget(ret.target, ret.mode); 
     }
     // t 5-5
     else if (rotaryChanged && !button) {
@@ -193,7 +193,7 @@ full_state updateSM(full_state currState, bool button, bool moved, bool rotaryCh
   case s_UPDATE:
     // t 6-5
     if ((clock-savedClock >= 3000 || rotaryChanged) && !button) {
-      updateDeviceList(mode); 
+      // updateDeviceList(mode); 
       updateDisplay(deviceListScreen(rotaryPos));
       ret.target = deviceAt(rotaryPos); 
       ret.savedClock = clock; 

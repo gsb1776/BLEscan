@@ -35,7 +35,7 @@ extern int selected;
 extern bool buttonDown;
 extern bool mode;
 
-// Definitions for scanning
+// Definitions for scanning, used in networkTest
 #define MAX_DEVICES 32
 extern String deviceList[MAX_DEVICES];
 extern int deviceRSSI[MAX_DEVICES];
@@ -45,7 +45,7 @@ extern int deviceCount;
 /*
  * Utilities
  */
-// Init BLE
+// Init BLE functionality
 void initBLE();
 // Set up pins for LED, encoder, button, turn on screen and start I2C
 void initPins();
@@ -62,13 +62,19 @@ void updateDisplay(const char* text);
 // Get a move reading as a T for moving or F for still
 // Uses I2C for accelerometer, daisy-chained
 bool getMoveReading();
-// Update our list based on scan results
-void updateTarget();
-// Scan for target on either BLE or wifi
-// If target is empty, updates device list, otherwise returns RSSI
-// Returns 0 for not found
-int scanForTarget(String target, bool wifi);
-// Smooth found RSSI vals to a 1-100 scale
-void updateRssi(int rssi);
 // Hit piezo buzzer with frequency for RSSI dist
 void updateBuzzer(unsigned int frequency);
+// BELOW THIS ARE NETWORK TEST
+// Update our list based on scan results
+// Takes in ID, RSSI, and last seen time which are saved in 3 diff lists that can be cycled through
+void updateList(String id, int rssi, unsigned long t);
+// Clear list for mode change
+void clearDeviceLists();
+// Update BLE if target, if blank new list
+int updateBLE(String target);
+// Update wifi with target, if blank populates new list
+int updateWifi(String target);
+// Smooth found RSSI vals to a 1-100 scale
+int updateRssi(int rssi);
+// Shut off BLE processes
+void stopBLE();
