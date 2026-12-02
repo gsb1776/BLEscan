@@ -2,6 +2,11 @@
 // #include <Wire.h>
 // #include <WDT.h>
 
+// int strength;   // smoothed and scaled 0-100, drives LED + buzzer
+
+// const bool TEST_WIFI_MODE = true;
+// const unsigned long SCAN_INTERVAL_MS = 100;
+
 // void setup()
 // {
 //   // IMPORTANT: Make sure to unplug and replug if you get missing MCU messages
@@ -12,16 +17,13 @@
 
 //   Wire.begin();
 //   stopBLE();
-//   initBLE();
+//   if (!TEST_WIFI_MODE) initBLE();   // BLE.begin() switches the shared modem into HCI mode, so skip it for WiFi
 //   initPins();
 //   Serial.println("initPins done");
 
 //   calibrateGyroscope();
 //   Serial.println("calibration done");
 // }
-
-// const bool TEST_WIFI_MODE = false;
-// const unsigned long SCAN_INTERVAL_MS = 100;
 
 // // Helper to route between WiFi (true) and BLE (false)
 // int runScan(String target, bool isWifiMode) {
@@ -49,6 +51,9 @@
 
 //   // No list yet: build it (retries until something is found)
 //   if (deviceCount == 0) {
+//     strength = 0;
+//     updateLed(0);
+//     updateBuzzer(0);
 //     updateDisplay(mode ? "Scanning WiFi\ndevices..." : "Scanning BLE\ndevices...");
 //     runScan("", mode);
 //     selected = 0;
@@ -59,9 +64,10 @@
 
 //   if (selected >= deviceCount) selected = 0;
 
-//   // In BLE mode, drain incoming packets every loop pass so deviceRSSI[] stays fresh
+//   // BLE: drain incoming packets every pass, smooth right away so LED/buzzer stay responsive
 //   if (!mode) {
-//     updateBLE(deviceList[selected]);
+//     rssi = updateBLE(deviceList[selected]);
+//     strength = updateRssi(rssi);
 //   }
 
 //   bool changed = (selected != lastSelected);
@@ -78,8 +84,15 @@
 //       updateDisplay(buf);
 //     }
 
-//     // Grab the latest RSSI directly from scan / array
-//     rssi = runScan(deviceList[selected], mode);
+//     if (mode) {
+//       // WiFi: this was commented out, so target mode never rescanned.
+//       updateBuzzer(0);                         // silence during the blocking scan
+//       rssi = runScan(deviceList[selected], mode);
+//       updateTarget();                          // pick up any knob turn made during the scan
+//       if (scannedFor == selected) {
+//         strength = updateRssi(rssi);           // only smooth results still for this target
+//       }
+//     }
 //     lastScan = millis();
 
 //     // If the knob moved mid-scan, the result is stale: skip it, next pass handles the new target
@@ -98,4 +111,8 @@
 //       updateDisplay(buf);
 //     }
 //   }
+
+//   // Feedback every pass from the smoothed 0-100 value
+//   updateLed(strength);
+//   updateBuzzer(strength);
 // }

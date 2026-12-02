@@ -1,4 +1,3 @@
-#include <Wire.h>
 #include <LiquidCrystal_I2C.h>
 #include <math.h>
 // Necessary scanning packages
@@ -51,6 +50,16 @@ const float ACC_THRESHOLD = 0.8;  // g
 const float GYRO_THRESHOLD = 10.0;  // degrees/second
 
 // Are we scanning BLE or not?
+
+void updateLed(int strength)   // 0 = red, 50 = yellow, 100 = green
+{
+  strength = constrain(strength, 0, 100);
+  int red   = (strength < 50) ? 255 : map(strength, 50, 100, 255, 0);
+  int green = (strength < 50) ? map(strength, 0, 50, 0, 255) : 255;
+  analogWrite(LED_RED,   red);
+  analogWrite(LED_GREEN, green);
+  analogWrite(LED_BLUE,  0);
+}
 
 bool mpuAlive(const char* label) {
   Wire.beginTransmission(MPU_ADDR);
@@ -112,7 +121,7 @@ void initPins() {
   // Define piezo speaker
   pinMode(PIEZO, OUTPUT);
 
-  updateLed(); // start on red
+  //updateLed(); // start on red
 
   encoderState = (digitalRead(ROT_A) << 1) | digitalRead(ROT_B);
 
@@ -191,7 +200,7 @@ void updateTarget()
     if (pressedNow && !buttonDown) {
       buttonDown = true;
       mode = !mode;
-      updateLed();
+      //updateLed();
       Serial.print("Mode: ");
       Serial.println(mode);
     }
@@ -199,14 +208,6 @@ void updateTarget()
       buttonDown = false;
     }
   }
-}
-
-void updateLed()
-{
-  // COMMENTED OUT - NEEDS TO BE REVISED WITH RSSI SMOOTHING
-  // analogWrite(LED_RED,   colorMode == 0 ? 255 : 0);
-  // analogWrite(LED_GREEN, colorMode == 1 ? 255 : 0);
-  // analogWrite(LED_BLUE,  colorMode == 2 ? 255 : 0);
 }
 
 // Write to LCD
@@ -391,11 +392,19 @@ bool getMoveReading() {
   return moving;
 }
 
-// Hit piezo buzzer with frequency for RSSI dist
-void updateBuzzer(unsigned int frequency) {
-  if (frequency > 0) {
-    tone(PIEZO, frequency);   // no duration given, so it plays until changed or stopped
-  } else {
-    noTone(PIEZO);
+// Pitch follows signal strength: weak = low pitch, strong = high pitch, 0 = silent
+void updateBuzzer(int strength) {
+  static unsigned int lastFreq = 0;
+
+  if (strength <= 0) {
+    if (lastFreq != 0) noTone(PIEZO);
+    lastFreq = 0;
+    return;
+  }
+
+  unsigned int freq = map(constrain(strength, 1, 100), 1, 100, 500, 2500);  // Hz
+  if (freq != lastFreq) {          // only retune when the pitch actually changes
+    tone(PIEZO, freq);             // no duration: plays until changed or stopped
+    lastFreq = freq;
   }
 }

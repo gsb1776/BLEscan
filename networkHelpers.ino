@@ -202,16 +202,34 @@ int updateWifi(String target) {
 }
 
 // Smooth found RSSI vals
-int updateRssi(int rssi, int id) {
-  // Needs to be modified for BLE or have a separate scale there
-  const int RSSI_WEAK   = -50;   // dBm that maps to 0
-  const int RSSI_STRONG = -70;    // dBm that maps to 100
+int updateRssi(int rssi) {
+  static float smooth = 0;              // running smoothed dBm, 0 = no history
+  static unsigned long lastT = 0;
+  static int lastSelected = -1;
 
-  if (rssi == 0) {                // 0 means "not found" from scanForTarget
+  if (rssi == 0) {                      // 0 = not found: drop history so we restart cleanly
+    smooth = 0;
     return 0;
-  } else {
-    return constrain(map(rssi, RSSI_WEAK, RSSI_STRONG, 0, 100), 0, 100);
   }
+
+  unsigned long now = millis();
+
+  if (smooth == 0 || selected != lastSelected) {
+    smooth = rssi;                      // first reading or new target: start from the raw value
+  } else {
+    // Time constant in ms: larger = smoother but slower to react (mode: true = WiFi)
+    const float tau = mode ? 1500.0f : 500.0f;
+    float dt = (float)(now - lastT);
+    smooth += (rssi - smooth) * dt / (tau + dt);
+  }
+  lastSelected = selected;
+  lastT = now;
+
+  // General scale in dBm (mode: true = WiFi, false = BLE)
+  const int weak   = mode ? -90 : -100;   // maps to 0
+  const int strong = mode ? -30 : -40;    // maps to 100
+
+  return constrain(map((int)lroundf(smooth), weak, strong, 0, 100), 0, 100);
 }
 
 // Wrapper to direct to either wifi or BLE scan
