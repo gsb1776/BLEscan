@@ -46,6 +46,101 @@ const char* lostScreen() {
 
 /* --------------------------------- */
 
+void setup()
+{
+  // IMPORTANT: Make sure to unplug and replug if you get missing MCU messages
+  // There are problems with it running something before, plugging in wire, and then trying to reupload
+  // Leads to issues with nothing over wire
+  Serial.begin(9600);
+  while (!Serial) ;
+
+  Wire.begin();
+  stopBLE();
+  initBLE();
+  initPins();
+  Serial.println("initPins done");
+
+  calibrateGyroscope();
+  Serial.println("calibration done");
+}
+
+// Helper to route between WiFi (true) and BLE (false)
+int runScan(String target, bool isWifiMode) {
+  return isWifiMode ? updateWifi(target) : updateBLE(target);
+}
+
+void loop() {
+  // Watchdog refresh
+  WDT.refresh();
+  static int lastSelected = -1;
+  static unsigned long lastScan = 0;
+  static bool lastMode = TEST_WIFI_MODE;
+  static int rssi = 0;
+  char buf[85]; // Sized for 4 lines x 20 chars on your LCD
+
+  updateTarget();         // encoder + button, every pass
+  mode = TEST_WIFI_MODE;  // Lock mode to test constant
+
+  // If mode changed, wipe the list to trigger a fresh scan
+  if (mode != lastMode) {
+    lastMode = mode;
+    if (!mode) BLE.stopScan();
+    clearDeviceLists();
+  }
+
+  // No list yet: build it (retries until something is found)
+  if (deviceCount == 0) {
+    updateDisplay(mode ? "Scanning WiFi\ndevices..." : "Scanning BLE\ndevices...");
+    runScan("", mode);
+    selected = 0;
+    lastSelected = -1;
+    lastScan = millis();
+    return;
+  }
+
+  if (selected >= deviceCount) selected = 0;
+
+  // In BLE mode, drain incoming packets every loop pass so deviceRSSI[] stays fresh
+  if (!mode) {
+    updateBLE(deviceList[selected]);
+  }
+
+  bool changed = (selected != lastSelected);
+
+  if (changed || millis() - lastScan >= SCAN_INTERVAL_MS) {
+    Serial.println("still alive");
+
+    lastSelected = selected;
+    int scannedFor = selected;
+
+    // Show the new name immediately; WiFi scans can take a moment
+    if (changed) {
+      snprintf(buf, sizeof(buf), "> %.18s\nScanning...", deviceList[selected].c_str());
+      updateDisplay(buf);
+    }
+
+    // Grab the latest RSSI directly from scan / array
+    rssi = runScan(deviceList[selected], mode);
+    lastScan = millis();
+
+    // If the knob moved mid-scan, the result is stale: skip it, next pass handles the new target
+    if (scannedFor == selected) {
+      unsigned long ageSec = (deviceLastSeen[selected] > 0)
+                               ? (millis() - deviceLastSeen[selected]) / 1000
+                               : 0;
+
+      if (rssi == 0) {
+        snprintf(buf, sizeof(buf), "> %.18s\nNot found\nLast seen: %lus ago",
+                 deviceList[selected].c_str(), ageSec);
+      } else {
+        snprintf(buf, sizeof(buf), "> %.18s\nRSSI: %d dBm\nSeen: %lus ago",
+                 deviceList[selected].c_str(), rssi, ageSec);
+      }
+      updateDisplay(buf);
+    }
+  }
+}
+
 // void loop()
 // {
 //   static full_state fs = {
@@ -80,134 +175,3 @@ const char* lostScreen() {
 
 //   delay(10);
 // }
-
-/*
- * Takes in a struct representing the current SM state and state variables, as well as the three inputs
- * and returns the updated SM state and state variables
- */
-full_state updateSM(full_state currState, bool button, bool moved, bool rotaryChanged, int rotaryPos, unsigned long clock)
-{
-  String target = currState.target; 
-  bool mode = currState.mode; 
-  int smoothedRssi = currState.smoothedRssi;
-  unsigned long savedClock = currState.savedClock;
-  fsm_state state = currState.state;
-  bool foundTarget = currState.rssi != 0;
-
-  full_state ret = currState; // FSM state and state variables to return. Default is to keep unchanged.
-  switch (state)
-  {
-  case s_IDLE:
-    // t 1-5
-    if (rotaryChanged) {
-      //updateDeviceList(mode);
-      updateDisplay(deviceListScreen(rotaryPos));
-      ret.target = deviceAt(rotaryPos);
-      ret.savedClock = clock;
-    }
-    break; // s_IDLE
-
-  case s_SCAN_CALC:
-    // t 2-2
-    if (!foundTarget && clock-savedClock < 3000 && !button && !rotaryChanged) {
-      // ret.rssi = scanForTarget(ret.target, ret.mode); 
-    }
-    // t 2-3
-    else if (foundTarget && !button && !rotaryChanged){
-      // updateDisplay() // TODO: add Rssi screen
-      // updateBuzzer() // TODO: come up with frequency for buzzer
-      // ret.smoothedRssi = ?
-    }
-    // t 2-4
-    else if (!foundTarget && (clock-savedClock) >= 3000 && !button && !rotaryChanged){
-      updateDisplay(lostScreen()); 
-      ret.smoothedRssi = 0;
-      // updateBuzzer() TODO 
-    }
-    // t 2-5
-    else if (rotaryChanged && !button){
-      // updateBuzzer() todo 
-      updateDisplay(deviceListScreen(rotaryPos));
-      ret.target = deviceAt(rotaryPos); 
-      ret.savedClock = clock;
-    }
-    break; // s_SCAN_CALC
-
-  case s_TRACK:
-    // t 3-2
-
-    // t 3-3
-  
-
-    // t 3-5
-    if (rotaryChanged && !button){
-      // updateBuzzer() todo 
-      updateDisplay(deviceListScreen(rotaryPos));
-      ret.target = deviceAt(rotaryPos); 
-      ret.savedClock = clock;
-    }
-
-    // t 3-6
-    break; // s_TRACK
-
-  case s_SIG_LOST:
-    // t 4-2
-
-    // t 4-3
-
-    // t 4-4
-
-    // t 4-5
-    if (rotaryChanged && !button){
-      // updateBuzzer() todo 
-      updateDisplay(deviceListScreen(rotaryPos));
-      ret.target = deviceAt(rotaryPos); 
-      ret.savedClock = clock;
-    }
-    // t 4-6
-
-    break; // s_SIG_LOST
-
-  case s_BROWSE:
-    // t 5-2
-    if (clock-savedClock >= 3000 && !button && !rotaryChanged && target != "") {
-      updateDisplay(searchingScreen(ret.target));
-      ret.smoothedRssi = 0; 
-      ret.savedClock = clock;
-      // ret.rssi = scanForTarget(ret.target, ret.mode); 
-    }
-    // t 5-5
-    else if (rotaryChanged && !button) {
-      updateDisplay(deviceListScreen(rotaryPos));
-      ret.target = deviceAt(rotaryPos); 
-      ret.savedClock = clock;
-    }
-    // t 5-6
-    else if (button) {
-      updateDisplay(modeScreen(!mode)); 
-      ret.mode = !mode;
-      ret.savedClock = clock;
-    }
-    break; // s_BROWSE
-
-  case s_UPDATE:
-    // t 6-5
-    if ((clock-savedClock >= 3000 || rotaryChanged) && !button) {
-      // updateDeviceList(mode); 
-      updateDisplay(deviceListScreen(rotaryPos));
-      ret.target = deviceAt(rotaryPos); 
-      ret.savedClock = clock; 
-    }
-    // t 6-6
-    else if (button) {
-      updateDisplay(modeScreen(!mode)); 
-      ret.mode = !mode; 
-      ret.savedClock = clock;
-    }
-    break; // s_UPDATE
-
-  default:
-    Serial.println("Invalid state");
-  }
-  return ret;
-}
