@@ -202,7 +202,7 @@ int updateWifi(String target) {
 }
 
 // Smooth found RSSI vals
-int updateRssi(int rssi, int t, int id) {
+int updateRssi(int rssi, int id) {
   // Needs to be modified for BLE or have a separate scale there
   const int RSSI_WEAK   = -50;   // dBm that maps to 0
   const int RSSI_STRONG = -70;    // dBm that maps to 100
@@ -211,5 +211,14 @@ int updateRssi(int rssi, int t, int id) {
     return 0;
   } else {
     return constrain(map(rssi, RSSI_WEAK, RSSI_STRONG, 0, 100), 0, 100);
+  }
+}
+
+// Wrapper to direct to either wifi or BLE scan
+int scanForTarget(String target, bool wifi) {
+  if (wifi) {
+    return updateWifi(target);
+  } else {
+    return updateBLE(target);
   }
 }
