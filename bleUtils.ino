@@ -28,9 +28,11 @@ volatile bool buttonPending = false; // if button has been dealt with yet
 volatile unsigned long buttonEdgeTime = 0;
 uint8_t encoderState = 0;
 
+// Input vars
 int  selected = 0;       // number shown at the top of the list, used to choose target. Resets on new full scan
 bool buttonDown = false;   // true while the button is held
-bool mode = false;       // 0 is wifi, 1 is BLE
+bool mode = false;       // true is wifi, false is BLE
+
 
 // Accelerometer definitions
 #define MPU_ADDR 0x68
@@ -43,14 +45,21 @@ float gyroBiasZ = 0;
 static bool lcdReady = false;
 
 // Movement sensitivity
-const float ACC_THRESHOLD = 0.08;  // g
-const float GYRO_THRESHOLD = 2.0;  // degrees/second
+// Can tune further for testing
+
+const float ACC_THRESHOLD = 0.8;  // g
+const float GYRO_THRESHOLD = 10.0;  // degrees/second
 
 // To store scan outputs
 String deviceList[MAX_DEVICES];
-int deviceCount = 0;
+int deviceRSSI[MAX_DEVICES];
+unsigned long deviceLastSeen[MAX_DEVICES];
+// Default is 32 devices, determines wraparound range
+int deviceCount = 32;
 // 
 int target_strength = 0;
+
+// Are we scanning BLE or not?
 
 bool mpuAlive(const char* label) {
   Wire.beginTransmission(MPU_ADDR);
@@ -65,13 +74,39 @@ bool mpuAlive(const char* label) {
   return err == 0 && got == 1;
 }
 
-// Helper to make sure BLE boots up correctly
+// Needed to get BLE working
+void resetEsp() {
+  Serial2.begin(115200);                    // UART to the ESP32; 115200 is my assumption, see notes
+  delay(50);
+  static const char RESET[] = "AT+RESET\n";
+  Serial2.write(RESET, sizeof(RESET) - 1);
+  Serial2.flush();
+  delay(2000);                              // give the ESP time to reboot before touching BLE
+}
+
 void initBLE() {
-  while (true) {
+  // First try without a reset, since a healthy radio starts right away
+  if (BLE.begin()) {
+    Serial.println("[BLE] ready");
+    return;
+  }
+
+  // Otherwise reset the radio chip and retry
+  for (int attempt = 1; attempt <= 5; attempt++) {
+    Serial.print("[BLE] init failed, resetting ESP (attempt ");
+    Serial.print(attempt);
+    Serial.println(")");
+
+    resetEsp();
     if (BLE.begin()) {
+      Serial.println("[BLE] ready");
+      delay(500);                           // let the radio settle
       return;
     }
   }
+
+  Serial.println("[BLE] giving up: unplug the board for 30 seconds");
+  while (true) delay(1000);
 }
 
 void initPins() {
@@ -137,9 +172,13 @@ void updateTarget()
   // Update local encoder value
   if (changed) {
     // Try using device count, which updates dynamically, for the limit to encoder
-    int range = deviceCount + 1;
-    int steps = counts / COUNTS_PER_STEP;
-    selected  = ((steps % range) + range) % range;   // wrap in both directions
+    int range = deviceCount;                          // n devices -> selected is 0..n-1
+    if (range > 0) {
+      int steps = counts / COUNTS_PER_STEP;
+      selected  = ((steps % range) + range) % range;  // wrap in both directions
+    } else {
+      selected = 0;                                   // nothing to select yet
+    }
   }
 
   // if button pressed, change color
@@ -360,65 +399,95 @@ bool getMoveReading() {
   return moving;
 }
 
-// Add an identifier to the list if it's new and there's room
-static void addToList(String id) {
+static void addToList(String id, String name) {
   if (id.length() == 0 || deviceCount >= MAX_DEVICES) return;
   for (int i = 0; i < deviceCount; i++) {
-    if (deviceList[i] == id) return;           // already have it
+    if (deviceList[i] == id) {                       // already stored; fill in the name if we only have it now
+      if (deviceNames[i].length() == 0 && name.length() > 0) deviceNames[i] = name;
+      return;
+    }
   }
-  deviceList[deviceCount++] = id;
+  deviceList[deviceCount]  = id;
+  deviceNames[deviceCount] = name;
+  deviceCount++;
 }
 
 int scanForTarget(String target, bool wifi) {
   bool listMode = (target.length() == 0);
   int rssi = 0;
+  bool aborted = false;
 
-  if (listMode) deviceCount = 0;               // start a fresh list
+  if (listMode) deviceCount = 0;                       // start a fresh list
 
-  // Wifi mode first, mode == 0 
-  if (!mode) {
+  if (wifi) {
+    // ---------- WiFi (blocking) ----------
     Serial.println("[WiFi] scanning...");
-    // Not a targeted scan but could change it
     int n = WiFi.scanNetworks();
     for (int i = 0; i < n; i++) {
       String ssid = String(WiFi.SSID(i));
       if (listMode) {
-        addToList(ssid);
+        addToList(ssid, ssid);
       } else if (ssid == target) {
         rssi = WiFi.RSSI(i);
-        Serial.print("[WiFi] FOUND ");
-        Serial.print(target);
-        Serial.print("  RSSI=");
-        Serial.println(rssi);
       }
     }
   } else {
+    // ---------- BLE: a full stop/start/drain cycle on every call ----------
+    const unsigned long LIST_WINDOW_MS   = 3000;
+    const unsigned long TARGET_WINDOW_MS = 2000;       // one fresh sample per call
+    const unsigned long HOLD_MS          = 8000;       // keep the last reading this long after the last hit
 
-    Serial.println("[BLE] scanning...");
-    // Not targeted but could change later
-    BLE.scan();
-    unsigned long start = millis();
-    while (millis() - start < 3000) {
-      BLEDevice d = BLE.available();
-      if (!d) continue;
+    static int lastRssi = 0;
+    static unsigned long lastSeen = 0;
+    static String lastTarget = "";
 
-      String name = d.localName();
-      String addr = d.address();
+    BLE.stopScan();                                    // harmless if nothing is running
+    BLE.scan(false);                                   // fresh scan: every device reports again
 
-      if (listMode) {
-        addToList(name.length() ? name : addr);
-      } else if (name == target || addr == target) {
-        rssi = d.rssi();
-        Serial.print("[BLE] FOUND ");
-        Serial.print(name);
-        Serial.print("  addr=");
-        Serial.print(addr);
-        Serial.print("  RSSI=");
-        Serial.println(rssi);
+    if (listMode) {
+      unsigned long start = millis();
+      while (millis() - start < LIST_WINDOW_MS) {
+        BLEDevice d = BLE.available();
+        if (!d) continue;
+        addToList(String(d.address()), d.localName()); // MAC for scanning, name for display
       }
+    } else {
+      if (target != lastTarget) {                      // new target: forget the old reading
+        lastTarget = target;
+        lastRssi = 0;
+      }
+
+      String mac = target;
+      mac.toLowerCase();                               // ArduinoBLE reports lowercase aa:bb:cc:dd:ee:ff
+
+      int startSelected = selected;
+      unsigned long start = millis();
+
+      while (millis() - start < TARGET_WINDOW_MS) {
+        updateTarget();                                // keep servicing the knob
+        if (selected != startSelected) {               // knob moved: drop this cycle
+          aborted = true;
+          break;
+        }
+
+        BLEDevice d = BLE.available();
+        if (!d) continue;
+
+        if (String(d.address()) == mac) {
+          lastRssi = d.rssi();
+          lastSeen = millis();
+          break;                                       // got a sample, no need to wait out the window
+        }
+      }
+
+      if (lastRssi != 0 && millis() - lastSeen > HOLD_MS) lastRssi = 0;   // silent too long: lost
+      rssi = lastRssi;
     }
-    BLE.stopScan();
+
+    BLE.stopScan();                                    // ends the cycle; the next call starts a clean one
   }
+
+  if (aborted) return 0;                               // stale: don't touch target_strength
 
   if (listMode) {
     Serial.print("[scan] ");
@@ -428,23 +497,44 @@ int scanForTarget(String target, bool wifi) {
       Serial.print("  ");
       Serial.print(i);
       Serial.print(": ");
-      Serial.println(deviceList[i]);
+      Serial.print(deviceList[i]);
+      Serial.print("  ");
+      Serial.println(deviceNames[i]);
     }
     return deviceCount;
   }
 
-  if (rssi == 0) {
-    Serial.println("[scan] target not found");
-    target_strength = 0;
-  } else {
-    updateRssi(rssi);
+  // Print only when the value changes, since this runs on every pass of loop()
+  static int lastPrinted = 1;                          // 1 is impossible for RSSI, so the first call prints
+  // It is only printing on change so need to modify
+  if (rssi != lastPrinted || rssi == lastPrinted) {
+    lastPrinted = rssi;
+    if (rssi == 0) {
+      Serial.println("[scan] target not seen");
+    } else {
+      Serial.print("[scan] ");
+      Serial.print(target);
+      Serial.print("  RSSI=");
+      Serial.println(rssi);
+    }
   }
+
+  updateRssi(rssi);
   return rssi;
 }
 
 // Smooth found RSSI vals
 void updateRssi(int rssi) {
-  Serial.println("placeholder");
+  // Needs to be modified for BLE or have a separate scale there
+  const int RSSI_WEAK   = -50;   // dBm that maps to 0
+  const int RSSI_STRONG = -70;    // dBm that maps to 100
+
+  if (rssi == 0) {                // 0 means "not found" from scanForTarget
+    target_strength = 0;
+    return;
+  } else {
+    return constrain(map(rssi, RSSI_WEAK, RSSI_STRONG, 0, 100), 0, 100);
+  }
 }
 
 // Hit piezo buzzer with frequency for RSSI dist
@@ -453,5 +543,65 @@ void updateBuzzer(unsigned int frequency) {
     tone(PIEZO, frequency);   // no duration given, so it plays until changed or stopped
   } else {
     noTone(PIEZO);
+  }
+}
+
+
+
+#include "BLEscan.h"
+#include <Wire.h>
+#include <WDT.h>
+
+const unsigned long SCAN_INTERVAL_MS = 500;   // pause between target scans
+
+void loop() {
+  // Watchdog refresh
+  WDT.refresh();
+  static int lastSelected = -1;
+  static unsigned long lastScan = 0;
+  static int rssi = 0;
+  char buf[64];
+
+  updateTarget();                               // encoder + button, every pass
+
+  // No list yet: build it (retries until something is found)
+  if (deviceCount == 0) {
+    updateDisplay("Scanning for\ndevices...");
+    // True wifi false BLE
+    scanForTarget("", mode);
+    selected = 0;
+    lastSelected = -1;
+    return;
+  }
+  if (selected >= deviceCount) selected = 0;
+
+  bool changed = (selected != lastSelected);
+
+  if (changed || millis() - lastScan >= SCAN_INTERVAL_MS) {
+    Serial.println("still alive");
+
+    lastSelected = selected;
+    int scannedFor = selected;
+
+    // Show the new name immediately; the scan below can take a moment
+    if (changed) {
+      snprintf(buf, sizeof(buf), "> %.18s\nScanning...", deviceList[selected].c_str());
+      updateDisplay(buf);
+    }
+
+    // True wifi false BLE
+    rssi = scanForTarget(deviceList[selected], mode);   // also sets target_strength
+    lastScan = millis();
+
+    // If the knob moved mid-scan, the result is stale: skip it, next pass handles the new target
+    if (scannedFor == selected) {
+      if (rssi == 0) {
+        snprintf(buf, sizeof(buf), "> %.18s\nNot found\nStrength: 0", deviceList[selected].c_str());
+      } else {
+        snprintf(buf, sizeof(buf), "> %.18s\nRSSI: %d dBm\nStrength: %d",
+                 deviceList[selected].c_str(), rssi, target_strength);
+      }
+      updateDisplay(buf);
+    }
   }
 }

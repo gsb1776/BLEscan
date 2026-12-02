@@ -38,6 +38,8 @@ extern bool mode;
 // Definitions for scanning
 #define MAX_DEVICES 32
 extern String deviceList[MAX_DEVICES];
+extern int deviceRSSI[MAX_DEVICES];
+extern unsigned long deviceLastSeen[MAX_DEVICES];
 extern int deviceCount;
 
 /*
@@ -51,8 +53,6 @@ void initPins();
 void rotaryISR();
 // Handle button interrupt
 void buttonISR();
-// Read button/encoder and handle turning/local var updates
-void getReadings();
 // Push to LED diode using prewritten colors
 void updateLed();
 // Initial gyroscope calibration to be called on init
