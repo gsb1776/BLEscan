@@ -101,8 +101,6 @@ static void smUpdateFeedback(const full_state& next)
            next.target.c_str(), next.rssi, next.smoothedRssi);
   updateDisplay(text);
 
-  // Existing buzzer API takes a frequency, not an RSSI value.
-  // Stronger signal -> higher pitch (200..4200 Hz).
   updateBuzzer(200U + 40U * (unsigned int)next.smoothedRssi);
 }
 
@@ -114,7 +112,7 @@ full_state updateSM(full_state currState, bool button, bool moved,
 
   switch (currState.state) {
     case s_IDLE:
-      // 1 -> 2: Idle only responds to the rotary encoder, as drawn.
+      // 1 -> 2
       if (rotaryChanged) {
         smUpdateDeviceList(next.mode);
         smSelectTarget(next, rotaryPos);
@@ -125,26 +123,22 @@ full_state updateSM(full_state currState, bool button, bool moved,
       break;
 
     case s_BROWSE:
-      // Button takes priority over simultaneous rotary or timeout inputs.
       if (button) {
         // 2 -> 3
         smChangeMode(next, clock);
-      } else if (rotaryChanged) {
+      } else if (rotaryChanged && !button) {
         // 2 -> 2: Browse the existing list without rediscovering it.
         smSelectTarget(next, rotaryPos);
         updateDisplay(deviceListScreen(rotaryPos));
         next.savedClock = clock;
-      } else if (elapsed >= SM_WAIT_MS) {
+      } else if (elapsed >= SM_WAIT_MS && !button && !rotaryChanged
+                 && next.target.length() > 0) {   // target != null
         // 2 -> 4: Select after three seconds without input.
-        // Do not pass an empty target: that would trigger list discovery.
-        next.rssi = next.target.length() > 0
-                      ? scanForTarget(next.target, next.mode) : 0;
+        next.rssi = scanForTarget(next.target, next.mode);
         next.smoothedRssi = 0;
         next.savedClock = clock;
         next.state = s_SCAN_CALC;
-        updateDisplay(next.target.length() > 0
-                        ? searchingScreen(next.target)
-                        : "No target selected\nTurn dial to browse");
+        updateDisplay(searchingScreen(next.target));
       }
       break;
 
@@ -152,7 +146,7 @@ full_state updateSM(full_state currState, bool button, bool moved,
       if (button) {
         // 3 -> 3: Each press changes mode and restarts the timer.
         smChangeMode(next, clock);
-      } else if (elapsed >= SM_WAIT_MS || rotaryChanged) {
+      } else if ((elapsed >= SM_WAIT_MS || rotaryChanged) && !button) {
         // 3 -> 2: Discover devices in the newly selected mode.
         smUpdateDeviceList(next.mode);
         smSelectTarget(next, rotaryPos);
@@ -166,7 +160,7 @@ full_state updateSM(full_state currState, bool button, bool moved,
       if (button) {
         // 4 -> 3
         smChangeMode(next, clock);
-      } else if (rotaryChanged) {
+      } else if (rotaryChanged && !button) {
         // 4 -> 2: Silence feedback before the potentially blocking scan.
         updateBuzzer(0);
         smUpdateDeviceList(next.mode);
@@ -174,11 +168,11 @@ full_state updateSM(full_state currState, bool button, bool moved,
         updateDisplay(deviceListScreen(rotaryPos));
         next.savedClock = clock;
         next.state = s_BROWSE;
-      } else if (!moved) {
+      } else if (!moved && !button && !rotaryChanged) {
         // 4 -> 4: Still -> refresh raw RSSI, preserving the saved timer.
         next.rssi = next.target.length() > 0
                       ? scanForTarget(next.target, next.mode) : 0;
-      } else {
+      } else if (moved && !button && !rotaryChanged) {
         // 4 -> 4: Moving -> smooth the stored RSSI and update feedback.
         // Calculate first so the display and buzzer use the updated value.
         next.smoothedRssi = smSmoothRssi(next.rssi, next.smoothedRssi);
@@ -187,14 +181,8 @@ full_state updateSM(full_state currState, bool button, bool moved,
       break;
 
     default:
-      // Recover from an invalid state or either retired state.
-      updateBuzzer(0);
-      next.target = "";
-      next.rssi = 0;
-      next.smoothedRssi = 0;
-      next.savedClock = clock;
-      next.state = s_IDLE;
-      Serial.println("Invalid state: returning to Idle");
+      Serial.println("Invalid state");
+      abort();
       break;
   }
 
