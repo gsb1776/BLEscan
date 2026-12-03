@@ -1,40 +1,38 @@
 #include "BLEscan.h"
 #include <stdio.h>
 
-/*
- * Four-state controller for the revised diagram.
- *    1 s_IDLE
- *    2 s_BROWSE
- *    3 s_UPDATE
- *    4 s_SCAN_CALC
- *
- * Caller contract:
- * - Initialize full_state as {"", false, 0, 0, millis(), s_IDLE}.
- * - Initialize hardware and clearDeviceLists() in setup, outside this FSM.
- * - button is one debounced press event, not the held button level.
- * - rotaryPos is a position in detents, not raw quadrature counts.
- * - Snapshot/consume rotaryChanged before calling; preserve new ISR events.
- * - Call updateSM regularly and keep its returned full_state.
- * - mode == true means WiFi; false means BLE, matching scanForTarget().
- *
- * Scan refreshes raw RSSI while still and updates feedback while
- * moving. foundTarget is derived from rssi != 0; it does not select a state.
- * The existing scanning helpers can block, so a 10 ms loop delay does not
- * guarantee a 10 ms update period. setup() and loop() are not defined here.
- */
+static const unsigned long WAIT_MS = 3000UL;
 
+/* Screen helpers ----------------------- */
+const char* deviceListScreen(int pos) {
+  if (deviceCount == 0) return "No devices found";
+  static char buf[85]; 
+  int offset = 0;
+  
+  for (int row = 0; row < 4 && row < deviceCount; row++) {
+    String dev = deviceAt(pos + row);
+    offset += snprintf(buf + offset, sizeof(buf) - offset, "%c%.19s\n",
+                       (row == 0) ? '>' : ' ', dev.c_str());
+  }
+  return buf;
+}
 
-String deviceAt(int i);
-const char* deviceListScreen(int pos);
-const char* searchingScreen(const String& target);
+const char* searchingScreen(const String& t) {
+  static char buf[40];
+  snprintf(buf, sizeof(buf), "Searching for: \n%.20s", t.c_str());
+  return buf;
+}
 
-static const unsigned long SM_WAIT_MS = 3000UL;
+/* Output functions --------------------- */
 
-// Empty target requests discovery from the existing network module.
-static void smUpdateDeviceList(bool wifi)
+// get device given idx
+String deviceAt(int i) {
+  if (deviceCount == 0) return "";
+  return deviceList[((i % deviceCount) + deviceCount) % deviceCount];
+}
+
+static void updateDeviceList(bool wifi)
 {
-  // WiFi scanning ends BLE. Restart it before a fresh BLE discovery,
-  // including when returning from WiFi mode.
   if (!wifi) {
     stopBLE();
     initBLE();
@@ -42,9 +40,9 @@ static void smUpdateDeviceList(bool wifi)
   scanForTarget("", wifi);
 }
 
-static void smSelectTarget(full_state& next, int rotaryPos)
+static void selectTarget(full_state& next, int rotaryPos)
 {
-  String target = deviceAt(rotaryPos); // Existing helper wraps negative indices.
+  String target = deviceAt(rotaryPos);
   if (target != next.target) {
     next.rssi = 0;
     next.smoothedRssi = 0;
@@ -52,7 +50,7 @@ static void smSelectTarget(full_state& next, int rotaryPos)
   next.target = target;
 }
 
-static void smChangeMode(full_state& next, unsigned long clock)
+static void changeMode(full_state& next, unsigned long clock)
 {
   next.mode = !next.mode;
   next.state = s_UPDATE;
@@ -61,14 +59,10 @@ static void smChangeMode(full_state& next, unsigned long clock)
   next.smoothedRssi = 0;
   updateBuzzer(0);
 
-  // modeScreen() currently labels its bool the opposite way to the scanner.
   updateDisplay(next.mode ? "Scan mode:\nWiFi" : "Scan mode:\nBLE");
 }
 
-// Return a smoothed 0..100 signal level. Zero raw RSSI means not found.
-// Keep this local: the existing updateRssi() reverses weak/strong endpoints
-// and only rescales the sample, without smoothing it over time.
-static int smSmoothRssi(int rssi, int previous)
+static int smoothRssi(int rssi, int previous)
 {
   if (rssi == 0) return 0;
 
@@ -83,7 +77,7 @@ static int smSmoothRssi(int rssi, int previous)
   return (3 * previous + level + 2) / 4;
 }
 
-static void smUpdateFeedback(const full_state& next)
+static void updateFeedback(const full_state& next)
 {
   if (next.target.length() == 0) {
     updateBuzzer(0);
@@ -104,6 +98,9 @@ static void smUpdateFeedback(const full_state& next)
   updateBuzzer(200U + 40U * (unsigned int)next.smoothedRssi);
 }
 
+/* ------------------------------------------------ */
+
+
 full_state updateSM(full_state currState, bool button, bool moved,
                     bool rotaryChanged, int rotaryPos, unsigned long clock)
 {
@@ -112,10 +109,10 @@ full_state updateSM(full_state currState, bool button, bool moved,
 
   switch (currState.state) {
     case s_IDLE:
-      // 1 -> 2
+      // 1 -> 2 idle -> browse
       if (rotaryChanged) {
-        smUpdateDeviceList(next.mode);
-        smSelectTarget(next, rotaryPos);
+        updateDeviceList(next.mode);
+        selectTarget(next, rotaryPos);
         updateDisplay(deviceListScreen(rotaryPos));
         next.savedClock = clock;
         next.state = s_BROWSE;
@@ -124,16 +121,16 @@ full_state updateSM(full_state currState, bool button, bool moved,
 
     case s_BROWSE:
       if (button) {
-        // 2 -> 3
-        smChangeMode(next, clock);
+        // 2 -> 3 browse -> update mode
+        changeMode(next, clock);
       } else if (rotaryChanged && !button) {
-        // 2 -> 2: Browse the existing list without rediscovering it.
-        smSelectTarget(next, rotaryPos);
+        // 2 -> 2: browse -> browse
+        selectTarget(next, rotaryPos);
         updateDisplay(deviceListScreen(rotaryPos));
         next.savedClock = clock;
-      } else if (elapsed >= SM_WAIT_MS && !button && !rotaryChanged
-                 && next.target.length() > 0) {   // target != null
-        // 2 -> 4: Select after three seconds without input.
+      } else if (elapsed >= WAIT_MS && !button && !rotaryChanged
+                 && next.target.length() > 0) {   
+        // 2 -> 4: browse -> scan
         next.rssi = scanForTarget(next.target, next.mode);
         next.smoothedRssi = 0;
         next.savedClock = clock;
@@ -144,12 +141,12 @@ full_state updateSM(full_state currState, bool button, bool moved,
 
     case s_UPDATE:
       if (button) {
-        // 3 -> 3: Each press changes mode and restarts the timer.
-        smChangeMode(next, clock);
-      } else if ((elapsed >= SM_WAIT_MS || rotaryChanged) && !button) {
-        // 3 -> 2: Discover devices in the newly selected mode.
-        smUpdateDeviceList(next.mode);
-        smSelectTarget(next, rotaryPos);
+        // 3 -> 3: update mode -> update mode
+        changeMode(next, clock);
+      } else if ((elapsed >= WAIT_MS || rotaryChanged) && !button) {
+        // 3 -> 2: update mode -> browse
+        updateDeviceList(next.mode);
+        selectTarget(next, rotaryPos);
         updateDisplay(deviceListScreen(rotaryPos));
         next.savedClock = clock;
         next.state = s_BROWSE;
@@ -158,25 +155,26 @@ full_state updateSM(full_state currState, bool button, bool moved,
 
     case s_SCAN_CALC:
       if (button) {
-        // 4 -> 3
-        smChangeMode(next, clock);
+        // 4 -> 3: scan -> update mode
+        changeMode(next, clock);
       } else if (rotaryChanged && !button) {
-        // 4 -> 2: Silence feedback before the potentially blocking scan.
+        // 4 -> 2: scan -> browse
         updateBuzzer(0);
-        smUpdateDeviceList(next.mode);
-        smSelectTarget(next, rotaryPos);
+        updateDeviceList(next.mode);
+        selectTarget(next, rotaryPos);
         updateDisplay(deviceListScreen(rotaryPos));
         next.savedClock = clock;
         next.state = s_BROWSE;
       } else if (!moved && !button && !rotaryChanged) {
-        // 4 -> 4: Still -> refresh raw RSSI, preserving the saved timer.
+        // 4 -> 4 (A): scan -> scan
+        // scan continuously while not moving
         next.rssi = next.target.length() > 0
                       ? scanForTarget(next.target, next.mode) : 0;
       } else if (moved && !button && !rotaryChanged) {
-        // 4 -> 4: Moving -> smooth the stored RSSI and update feedback.
-        // Calculate first so the display and buzzer use the updated value.
-        next.smoothedRssi = smSmoothRssi(next.rssi, next.smoothedRssi);
-        smUpdateFeedback(next);
+        // 4 -> 4 (B): scan -> scan
+        // display information when moving
+        next.smoothedRssi = smoothRssi(next.rssi, next.smoothedRssi);
+        updateFeedback(next);
       }
       break;
 

@@ -63,7 +63,7 @@ void updateDisplay(const char* text);
 // Uses I2C for accelerometer, daisy-chained
 bool getMoveReading();
 // Hit piezo buzzer with frequency for RSSI dist
-void updateBuzzer(unsigned int frequency);
+void updateBuzzer(int frequency);
 // BELOW THIS ARE NETWORK TEST
 // Update our list based on scan results
 // Takes in ID, RSSI, and last seen time which are saved in 3 diff lists that can be cycled through
@@ -75,7 +75,7 @@ int updateBLE(String target);
 // Update wifi with target, if blank populates new list
 int updateWifi(String target);
 // Smooth found RSSI vals to a 1-100 scale
-int updateRssi(int rssi, int id)
+int updateRssi(int rssi, int id);
 // Shut off BLE processes
 void stopBLE();
 // Take in ID and 
