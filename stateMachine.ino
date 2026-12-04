@@ -48,6 +48,10 @@ static void selectTarget(full_state& next, int rotaryPos)
 
 static void changeMode(full_state& next, unsigned long clock)
 {
+  static unsigned long lastButtonTime = 0;
+  if (clock - lastButtonTime < 200) return; // Ignore mechanical switch bounce
+  lastButtonTime = clock;
+
   next.mode = !next.mode;
   next.state = s_UPDATE;
   next.savedClock = millis();
@@ -55,12 +59,6 @@ static void changeMode(full_state& next, unsigned long clock)
   next.smoothedRssi = 0;
   updateBuzzer(0);
   updateLed(0);
-
-  // if (!next.mode){
-  //   initBLE();
-  // } else {
-  //   stopBLE();  
-  // }
 
   updateDisplay(next.mode ? "Scan mode:\nWiFi" : "Scan mode:\nBLE");
 }

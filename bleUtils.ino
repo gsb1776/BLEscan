@@ -74,44 +74,40 @@ bool mpuAlive(const char* label) {
   return err == 0 && got == 1;
 }
 
-// Needed to get BLE working
+// Hardware-reset the onboard ESP32-S3 via its dedicated EN pin on UNO R4 WiFi
 void resetEsp() {
-  // Hardware-reset the onboard ESP32-S3 via its dedicated EN pin on UNO R4 WiFi
   #ifdef PIN_ESP_RESET
-    pinMode(PIN_ESP_RESET, OUTPUT);
-    digitalWrite(PIN_ESP_RESET, LOW);
-    delay(100);
-    digitalWrite(PIN_ESP_RESET, HIGH);
-    delay(800); // Wait for ESP32-S3 ROM bootloader + bridge firmware to boot
+    const uint8_t espResetPin = PIN_ESP_RESET;
   #else
-    // Fallback: WiFiS3's modem object toggles the hardware reset pin inside begin()
-    modem.begin();
-    delay(500);
+    const uint8_t espResetPin = 34; // Dedicated ESP32-S3 EN pin on Arduino UNO R4 WiFi
   #endif
+
+  pinMode(espResetPin, OUTPUT);
+  digitalWrite(espResetPin, LOW);
+  delay(150);
+  digitalWrite(espResetPin, HIGH);
+  delay(1000); // Wait for ESP32-S3 bootloader + bridge firmware to finish starting
 }
 
 void initBLE() {
-  // Try starting BLE directly first
-  if (BLE.begin()) {
-    Serial.println("[BLE] ready");
-    return;
-  }
+  // Always hardware-reset the ESP32-S3 on boot so pressing RESET or re-uploading
+  // clears any stale Wi-Fi/BLE state left from the previous run
+  resetEsp();
 
-  // If the ESP32-S3 was left in Wi-Fi mode from a soft reset, hardware-reset it and retry
   for (int attempt = 1; attempt <= 3; attempt++) {
-    Serial.print("[BLE] init failed, hardware-resetting ESP32 (attempt ");
-    Serial.print(attempt);
-    Serial.println(")");
-
-    resetEsp();
     if (BLE.begin()) {
       Serial.println("[BLE] ready");
-      delay(200);
+      delay(150);
       return;
     }
+
+    Serial.print("[BLE] init failed, retrying ESP32 reset (attempt ");
+    Serial.print(attempt);
+    Serial.println(")");
+    resetEsp();
   }
 
-  Serial.println("[BLE] giving up: unplug the board for 5 seconds");
+  Serial.println("[BLE] giving up: unplug USB/battery for 5 seconds");
   while (true) delay(1000);
 }
 
