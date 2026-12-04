@@ -81,4 +81,4 @@ void stopBLE();
 // Take in ID and 
 int scanForTarget(String target, bool wifi);
 // Get last RSSI
-unsigned long lastUpdateRSSI(String target);
+int lastUpdateRSSI(String target);

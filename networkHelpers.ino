@@ -99,11 +99,18 @@ int updateBLE(String target) {
   // ---- Target mode: scan is already running from list mode ----
   target.toLowerCase();
 
+  // Need to limit packet draining, shown in testing
+  const int MAX_PACKETS_PER_CALL = 8;
+  const unsigned long DRAIN_BUDGET_MS = 50;
+  unsigned long drainStart = millis();
+
   // Drain queued packets. Only update devices already in the list, so the
   // list (and the knob's wraparound range) never grows mid-tracking.
-  while (true) {
+  for (int n = 0; n < MAX_PACKETS_PER_CALL && millis() - drainStart < DRAIN_BUDGET_MS; n++) {
+    Serial.println("c1");
     BLEDevice d = BLE.available();
     if (!d) break;
+    Serial.println("c12");
 
     String mac = String(d.address());
     mac.toLowerCase();
@@ -124,49 +131,40 @@ int updateBLE(String target) {
   return deviceRSSI[idx];
 }
 
-// Helper to get the last update timestamp
-unsigned long lastUpdateTime(String target) {
-  for (int i = 0; i < deviceCount; i++) {
-      // check if mac address seen
-      String storedID = deviceList[i];
-      storedID.toLowerCase();
-
-      if (storedID == target) {
-          // If match return latest val and timestamp
-          return (deviceLastSeen[i]);
-      }
-  }
-  return -1;
+// -1 if not in the list
+long lastUpdateTime(String target) {
+  int i = findDevice(target);
+  return (i >= 0) ? (long)deviceLastSeen[i] : -1;
 }
 
-// Helper to get the last rssi when we caught it
-unsigned long lastUpdateRSSI(String target) {
-  for (int i = 0; i < deviceCount; i++) {
-      // check if mac address seen
-      String storedID = deviceList[i];
-      storedID.toLowerCase();
-
-      if (storedID == target) {
-          // If match return latest val and timestamp
-          return (deviceRSSI[i]);
-      }
-  }
-  return -1;
+// 0 if not in the list
+int lastUpdateRSSI(String target) {
+  int i = findDevice(target);
+  return (i >= 0) ? deviceRSSI[i] : 0;
 }
 
 int updateWifi(String target) {
-  // end any active BLE process
-  BLE.end();
   bool listMode = (target.length() == 0);
+  
 
-  if (listMode) {
-    clearDeviceLists();
+  // Target mode: scan at most once per WIFI_GAP_MS, hold the last reading in between
+  static unsigned long lastScanEnd = 0;
+  const unsigned long WIFI_GAP_MS = 1000;
+
+  BLE.stopScan();
+
+  if (!listMode && lastScanEnd != 0 && millis() - lastScanEnd < WIFI_GAP_MS) {
+    int i = findDevice(target);
+    return (i >= 0) ? deviceRSSI[i] : 0;
   }
+
+  if (listMode) clearDeviceLists();
 
   Serial.println("[WiFi] scanning...");
   WDT.refresh();
   unsigned long t0 = millis();
-  int n = WiFi.scanNetworks(); // blocking
+  int n = WiFi.scanNetworks();                 // blocking
+  lastScanEnd = millis();
   Serial.print("[WiFi] scan took "); Serial.print(millis() - t0); Serial.println(" ms");
   WDT.refresh();
   Serial.print("[WiFi] scan done, n=");
@@ -175,46 +173,29 @@ int updateWifi(String target) {
   if (n < 0) n = 0;
   unsigned long now = millis();
 
-  // Knob moved during the blocking scan: result is stale, caller will rescan.
-  if (!listMode && rotaryChanged) {
-    return 0;
-  }
+  // Knob moved during the blocking scan: result is stale, caller will rescan
+  if (!listMode && rotaryChanged) return 0;
 
-  if (listMode) {
-    for (int i = 0; i < n; i++) {
-      String ssid = String(WiFi.SSID(i));
-      int rssi = WiFi.RSSI(i);
-      if (ssid.length() == 0) continue;   // hidden network
-
-      // Several APs can share an SSID: keep the strongest from this scan
-      int idx = findDevice(ssid);
-      if (idx >= 0 && deviceLastSeen[idx] == now && deviceRSSI[idx] >= rssi) continue;
-
-      updateList(ssid, rssi, now);
-    }
-    return (deviceCount > 0) ? deviceRSSI[0] : 0;
-  }
-
-  // ---- Target mode: strongest AP matching the target SSID ----
-  int best = 0;
+  // Several APs can share an SSID: keep the strongest from this scan.
+  // List mode adds new networks; target mode only refreshes ones already listed.
   for (int i = 0; i < n; i++) {
-    if (String(WiFi.SSID(i)) != target) continue;
+    String ssid = String(WiFi.SSID(i));
+    if (ssid.length() == 0) continue;          // hidden network
     int rssi = WiFi.RSSI(i);
-    if (best == 0 || rssi > best) best = rssi;
+
+    int idx = findDevice(ssid);
+    if (idx < 0) {
+      if (listMode) updateList(ssid, rssi, now);
+    } else if (deviceLastSeen[idx] != now || rssi > deviceRSSI[idx]) {
+      deviceRSSI[idx] = rssi;
+      deviceLastSeen[idx] = now;
+    }
   }
 
-  if (best != 0) {
-    updateList(target, best, now);
-    return best;
-  }
+  if (listMode) return (deviceCount > 0) ? deviceRSSI[0] : 0;
 
-  // Missed this scan: hold the last reading until it goes stale
   int idx = findDevice(target);
-  if (idx < 0) return 0;
-  // if (now - deviceLastSeen[idx] > STALE_MS) {
-  //   deviceRSSI[idx] = 0;
-  // }
-  return deviceRSSI[idx];
+  return (idx >= 0) ? deviceRSSI[idx] : 0;     // missed scan: hold the last reading
 }
 
 // Smooth found RSSI vals
@@ -241,11 +222,13 @@ int updateRssi(int rssi) {
   lastSelected = selected;
   lastT = now;
 
-  // General scale in dBm (mode: true = WiFi, false = BLE)
-  const int weak   = mode ? -90 : -100;   // maps to 0
-  const int strong = mode ? -30 : -40;    // maps to 100
+  // Scale dBm to 0-100 with a curve, so mid-range signals no longer read high.
+  // A less negative RSSI = stronger signal (-40 dBm is much stronger than -80 dBm).
+  const float weak   = mode ? -95.0f  : -100.0f;   // at or below this = 0
+  const float strong = mode ? -35.0f  : -45.0f;    // at or above this = 100
 
-  return constrain(map((int)lroundf(smooth), weak, strong, 0, 100), 0, 100);
+  float x = constrain((smooth - weak) / (strong - weak), 0.0f, 1.0f);   // 0.0 to 1.0, linear
+  return (int)lroundf(x * x * 100.0f);             // squaring pushes the middle of the range down
 }
 
 // Wrapper to direct to either wifi or BLE scan

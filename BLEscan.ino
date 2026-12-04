@@ -4,42 +4,41 @@
 
 #define BUTTON D2
 
-void setup()
-{
+void setup() {
   // IMPORTANT: Make sure to unplug and replug if you get missing MCU messages
   // There are problems with it running something before, plugging in wire, and then trying to reupload
   // Leads to issues with nothing over wire
   Serial.begin(9600);
-  while (!Serial) ;
+  while (!Serial)
+    ;
 
   Wire.begin();
   stopBLE();
-  initBLE();                                                        
+  initBLE();
   initPins();
   Serial.println("initPins done");
 
   calibrateGyroscope();
   Serial.println("calibration done");
 
-  if (!WDT.begin(5400)) {
-    Serial.println("Error initializing watchdog");
-    while (1) {}
-  }
+  // if (!WDT.begin(5400)) {
+  //   Serial.println("Error initializing watchdog");
+  //   while (1) {}
+  // }
   Serial.println("watchdog initialized");
 }
 
-void loop()
-{
+void loop() {
   static full_state fs = {
-    "", // target device
-    true, // mode TODO double-check init value
+    "",    // target device
+    true,  // mode TODO double-check init value
     0,
     0,
-    millis(),                   // savedClock
-    s_IDLE                      // state
+    millis(),  // savedClock
+    s_IDLE     // state
   };
 
-  // pet WDT 
+  // pet WDT
   WDT.refresh();
 
   fs = updateSM(fs, buttonPending, getMoveReading(), rotaryChanged, rotaryCounter, millis());

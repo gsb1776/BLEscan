@@ -170,6 +170,7 @@ full_state updateSM(full_state currState, bool button, bool moved,
         // 4 -> 2: scan -> browse
         updateBuzzer(0);
         updateLed(0);
+        // This will repopulate the list when we move back from rowing
         updateDeviceList(next.mode);
         selectTarget(next, rotaryPos);
         updateDisplay(deviceListScreen(rotaryPos));
