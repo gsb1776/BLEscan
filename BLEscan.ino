@@ -14,7 +14,7 @@ void setup()
 
   Wire.begin();
   stopBLE();
-  initBLE();
+  initBLE();                                                        
   initPins();
   Serial.println("initPins done");
 

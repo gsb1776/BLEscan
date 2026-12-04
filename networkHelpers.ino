@@ -21,7 +21,8 @@ unsigned long deviceLastSeen[MAX_DEVICES];
 // Default is 32 devices, determines wraparound range
 int deviceCount = 0;
 
-const unsigned long STALE_MS = 8000;   // reading older than this counts as lost
+// Legacy function for timeout
+// const unsigned long STALE_MS = 8000;   // reading older than this counts as lost
 
 // Helper to return index id or -1
 static int findDevice(const String& id) {
@@ -117,9 +118,9 @@ int updateBLE(String target) {
   int idx = findDevice(target);
   if (idx < 0) return 0;
 
-  if (millis() - deviceLastSeen[idx] > STALE_MS) {
-    deviceRSSI[idx] = 0;   // silent too long: lost
-  }
+  // if (millis() - deviceLastSeen[idx] > STALE_MS) {
+  //   deviceRSSI[idx] = 0;   // silent too long: lost
+  // }
   return deviceRSSI[idx];
 }
 
@@ -135,7 +136,22 @@ unsigned long lastUpdateTime(String target) {
           return (deviceLastSeen[i]);
       }
   }
-  return 0;
+  return -1;
+}
+
+// Helper to get the last rssi when we caught it
+unsigned long lastUpdateRSSI(String target) {
+  for (int i = 0; i < deviceCount; i++) {
+      // check if mac address seen
+      String storedID = deviceList[i];
+      storedID.toLowerCase();
+
+      if (storedID == target) {
+          // If match return latest val and timestamp
+          return (deviceRSSI[i]);
+      }
+  }
+  return -1;
 }
 
 int updateWifi(String target) {
@@ -195,9 +211,9 @@ int updateWifi(String target) {
   // Missed this scan: hold the last reading until it goes stale
   int idx = findDevice(target);
   if (idx < 0) return 0;
-  if (now - deviceLastSeen[idx] > STALE_MS) {
-    deviceRSSI[idx] = 0;
-  }
+  // if (now - deviceLastSeen[idx] > STALE_MS) {
+  //   deviceRSSI[idx] = 0;
+  // }
   return deviceRSSI[idx];
 }
 

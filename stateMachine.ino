@@ -50,11 +50,17 @@ static void changeMode(full_state& next, unsigned long clock)
 {
   next.mode = !next.mode;
   next.state = s_UPDATE;
-  next.savedClock = clock;
+  next.savedClock = millis();
   next.rssi = 0;
   next.smoothedRssi = 0;
   updateBuzzer(0);
   updateLed(0);
+
+  if (!next.mode){
+    initBLE();
+  } else {
+    stopBLE();  
+  }
 
   updateDisplay(next.mode ? "Scan mode:\nWiFi" : "Scan mode:\nBLE");
 }
@@ -76,26 +82,21 @@ static int smoothRssi(int rssi, int previous)
 
 static void updateFeedback(const full_state& next)
 {
-  if (next.target.length() == 0) {
-    updateBuzzer(0);
-    updateLed(0);
-    updateDisplay("No target selected\nTurn dial to browse");
-    return;
-  }
-  if (next.rssi == 0) {
-    updateBuzzer(0);
-    updateLed(0);
-    updateDisplay("Target not found\nHold still to scan");
-    return;
-  }
+  // if (next.rssi == 0) {
+  //   updateBuzzer(0);
+  //   updateLed(0);
+  //   updateDisplay("Target not found\nMove to update");
+  //   return;
+  // }
 
-  char text[85];
-  snprintf(text, sizeof(text), "> %.18s\nRSSI: %d dBm\nSignal: %d/100",
-           next.target.c_str(), next.rssi, next.smoothedRssi);
+  char text[110];
+  int RSSI_saved = lastUpdateRSSI(next.target.c_str());
+  snprintf(text, sizeof(text), "> %.18s\nRSSI: %d dBm\nLast Seen: %d s ago",
+           next.target.c_str(), RSSI_saved, (millis() - lastUpdateTime(next.target.c_str()))/1000);
   updateDisplay(text);
 
-  updateBuzzer(next.smoothedRssi);
-  updateLed(next.smoothedRssi);
+  updateBuzzer(updateRssi(RSSI_saved));
+  updateLed(updateRssi(RSSI_saved));
 }
 
 /* ------------------------------------------------ */
@@ -120,7 +121,7 @@ full_state updateSM(full_state currState, bool button, bool moved,
         updateDeviceList(next.mode);
         selectTarget(next, rotaryPos);
         updateDisplay(deviceListScreen(rotaryPos));
-        next.savedClock = clock;
+        next.savedClock = millis();
         next.state = s_BROWSE;
       }
       break;
@@ -135,13 +136,13 @@ full_state updateSM(full_state currState, bool button, bool moved,
         selectTarget(next, rotaryPos);
         Serial.println(next.target);
         updateDisplay(deviceListScreen(rotaryPos));
-        // next.savedClock = clock;
+        next.savedClock = millis();
       } else if (elapsed >= WAIT_MS && !button && !rotaryChanged) {   
         // 2 -> 4: browse -> scan
         Serial.println("elapsed");
         next.rssi = scanForTarget(next.target, next.mode);
         next.smoothedRssi = 0;
-        next.savedClock = clock;
+        next.savedClock = millis();
         next.state = s_SCAN_CALC;
         updateDisplay(searchingScreen(next.target));
       }
@@ -177,9 +178,9 @@ full_state updateSM(full_state currState, bool button, bool moved,
       } else if (!moved && !button && !rotaryChanged) {
         // 4 -> 4 (A): scan -> scan
         // scan continuously while not moving
-        next.rssi = next.target.length() > 0
-                      ? scanForTarget(next.target, next.mode) : 0;
+        next.rssi = scanForTarget(next.target, next.mode);
         next.smoothedRssi = smoothRssi(next.rssi, next.smoothedRssi);
+        next.savedClock = millis();
       } else if (moved && !button && !rotaryChanged) {
         // 4 -> 4 (B): scan -> scan
         // display information when moving
