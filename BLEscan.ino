@@ -42,8 +42,6 @@ void loop()
   // pet WDT 
   WDT.refresh();
 
-  
-
   fs = updateSM(fs, buttonPending, getMoveReading(), rotaryChanged, rotaryCounter, millis());
 
   delay(10);

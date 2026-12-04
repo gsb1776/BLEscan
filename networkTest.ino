@@ -4,7 +4,7 @@
 
 // int strength;   // smoothed and scaled 0-100, drives LED + buzzer
 
-// const bool TEST_WIFI_MODE = true;
+// const bool TEST_WIFI_MODE = false;
 // const unsigned long SCAN_INTERVAL_MS = 100;
 
 // void setup()

@@ -373,21 +373,21 @@ bool getMoveReading() {
   // Overall movement detection
   bool moving = accelerationMovement || rotationMovement;
 
-  // Output
-  Serial.print("ACC magnitude: ");
-  Serial.print(accMagnitude, 3);
+  // Output, can comment out
+  // Serial.print("ACC magnitude: ");
+  // Serial.print(accMagnitude, 3);
 
-  Serial.print(" | Linear ACC: ");
-  Serial.print(linearAcceleration, 3);
+  // Serial.print(" | Linear ACC: ");
+  // Serial.print(linearAcceleration, 3);
 
-  Serial.print(" g | GYRO: ");
+  // Serial.print(" g | GYRO: ");
 
-  Serial.print(gx, 2);
-  Serial.print(", ");
-  Serial.print(gy, 2);
-  Serial.print(", ");
-  Serial.print(gz, 2);
-  Serial.println();
+  // Serial.print(gx, 2);
+  // Serial.print(", ");
+  // Serial.print(gy, 2);
+  // Serial.print(", ");
+  // Serial.print(gz, 2);
+  // Serial.println();
 
   return moving;
 }

@@ -33,10 +33,6 @@ String deviceAt(int i) {
 
 static void updateDeviceList(bool wifi)
 {
-  if (!wifi) {
-    stopBLE();
-    initBLE();
-  }
   scanForTarget("", wifi);
 }
 
@@ -58,6 +54,7 @@ static void changeMode(full_state& next, unsigned long clock)
   next.rssi = 0;
   next.smoothedRssi = 0;
   updateBuzzer(0);
+  updateLed(0);
 
   updateDisplay(next.mode ? "Scan mode:\nWiFi" : "Scan mode:\nBLE");
 }
@@ -81,11 +78,13 @@ static void updateFeedback(const full_state& next)
 {
   if (next.target.length() == 0) {
     updateBuzzer(0);
+    updateLed(0);
     updateDisplay("No target selected\nTurn dial to browse");
     return;
   }
   if (next.rssi == 0) {
     updateBuzzer(0);
+    updateLed(0);
     updateDisplay("Target not found\nHold still to scan");
     return;
   }
@@ -96,6 +95,7 @@ static void updateFeedback(const full_state& next)
   updateDisplay(text);
 
   updateBuzzer(next.smoothedRssi);
+  updateLed(next.smoothedRssi);
 }
 
 /* ------------------------------------------------ */
@@ -106,6 +106,14 @@ full_state updateSM(full_state currState, bool button, bool moved,
 {
   full_state next = currState;
   const unsigned long elapsed = clock - currState.savedClock;
+  Serial.println(elapsed);
+  Serial.println(clock);
+  Serial.println(currState.savedClock);
+  Serial.println(button);
+  Serial.println(rotaryChanged);
+  Serial.println(elapsed >= WAIT_MS && !button && !rotaryChanged);
+
+  clock = millis();
 
   switch (currState.state) {
     case s_IDLE:
@@ -124,13 +132,15 @@ full_state updateSM(full_state currState, bool button, bool moved,
         // 2 -> 3 browse -> update mode
         changeMode(next, clock);
       } else if (rotaryChanged && !button) {
+        Serial.println(next.target);
         // 2 -> 2: browse -> browse
         selectTarget(next, rotaryPos);
+        Serial.println(next.target);
         updateDisplay(deviceListScreen(rotaryPos));
-        next.savedClock = clock;
-      } else if (elapsed >= WAIT_MS && !button && !rotaryChanged
-                 && next.target.length() > 0) {   
+        // next.savedClock = clock;
+      } else if (elapsed >= WAIT_MS && !button && !rotaryChanged) {   
         // 2 -> 4: browse -> scan
+        Serial.println("elapsed");
         next.rssi = scanForTarget(next.target, next.mode);
         next.smoothedRssi = 0;
         next.savedClock = clock;
@@ -160,6 +170,7 @@ full_state updateSM(full_state currState, bool button, bool moved,
       } else if (rotaryChanged && !button) {
         // 4 -> 2: scan -> browse
         updateBuzzer(0);
+        updateLed(0);
         updateDeviceList(next.mode);
         selectTarget(next, rotaryPos);
         updateDisplay(deviceListScreen(rotaryPos));
@@ -182,6 +193,10 @@ full_state updateSM(full_state currState, bool button, bool moved,
       Serial.println("Invalid state");
       abort();
       break;
+  }
+
+  if (button || rotaryChanged){
+    updateTarget();
   }
 
   return next;
