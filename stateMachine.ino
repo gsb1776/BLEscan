@@ -113,8 +113,6 @@ full_state updateSM(full_state currState, bool button, bool moved,
   Serial.println(rotaryChanged);
   Serial.println(elapsed >= WAIT_MS && !button && !rotaryChanged);
 
-  clock = millis();
-
   switch (currState.state) {
     case s_IDLE:
       // 1 -> 2 idle -> browse
@@ -122,7 +120,7 @@ full_state updateSM(full_state currState, bool button, bool moved,
         updateDeviceList(next.mode);
         selectTarget(next, rotaryPos);
         updateDisplay(deviceListScreen(rotaryPos));
-        next.savedClock = clock;
+        next.savedClock = millis();
         next.state = s_BROWSE;
       }
       break;
