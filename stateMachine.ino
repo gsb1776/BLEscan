@@ -95,7 +95,7 @@ static void updateFeedback(const full_state& next)
            next.target.c_str(), next.rssi, next.smoothedRssi);
   updateDisplay(text);
 
-  updateBuzzer(200U + 40U * (unsigned int)next.smoothedRssi);
+  updateBuzzer(next.smoothedRssi);
 }
 
 /* ------------------------------------------------ */
@@ -170,10 +170,10 @@ full_state updateSM(full_state currState, bool button, bool moved,
         // scan continuously while not moving
         next.rssi = next.target.length() > 0
                       ? scanForTarget(next.target, next.mode) : 0;
+        next.smoothedRssi = smoothRssi(next.rssi, next.smoothedRssi);
       } else if (moved && !button && !rotaryChanged) {
         // 4 -> 4 (B): scan -> scan
         // display information when moving
-        next.smoothedRssi = smoothRssi(next.rssi, next.smoothedRssi);
         updateFeedback(next);
       }
       break;

@@ -2,7 +2,7 @@
 #include <Wire.h>
 #include <WDT.h>
 
-#define BUTTON D2;
+#define BUTTON D2
 
 void setup()
 {
@@ -21,7 +21,7 @@ void setup()
   calibrateGyroscope();
   Serial.println("calibration done");
 
-  if (!WDT.begin(5000)) {
+  if (!WDT.begin(5400)) {
     Serial.println("Error initializing watchdog");
     while (1) {}
   }
@@ -41,6 +41,8 @@ void loop()
 
   // pet WDT 
   WDT.refresh();
+
+  
 
   fs = updateSM(fs, buttonPending, getMoveReading(), rotaryChanged, rotaryCounter, millis());
 

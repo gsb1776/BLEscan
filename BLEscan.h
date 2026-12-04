@@ -63,7 +63,7 @@ void updateDisplay(const char* text);
 // Uses I2C for accelerometer, daisy-chained
 bool getMoveReading();
 // Hit piezo buzzer with frequency for RSSI dist
-void updateBuzzer(int frequency);
+void updateBuzzer(int strength);
 // BELOW THIS ARE NETWORK TEST
 // Update our list based on scan results
 // Takes in ID, RSSI, and last seen time which are saved in 3 diff lists that can be cycled through
