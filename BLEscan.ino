@@ -10,7 +10,12 @@ void setup() {
   // Leads to issues with nothing over wire
   Serial.begin(9600);
   //while (!Serial)
-    ;
+
+  // pinMode(34, OUTPUT);
+  // digitalWrite(34, LOW);
+  // delay(100);
+  // digitalWrite(34, HIGH);
+  // delay(800);
 
   Wire.begin();
   //stopBLE();

@@ -107,10 +107,10 @@ int updateBLE(String target) {
   // Drain queued packets. Only update devices already in the list, so the
   // list (and the knob's wraparound range) never grows mid-tracking.
   for (int n = 0; n < MAX_PACKETS_PER_CALL && millis() - drainStart < DRAIN_BUDGET_MS; n++) {
-    Serial.println("c1");
+    //Serial.println("c1");
     BLEDevice d = BLE.available();
     if (!d) break;
-    Serial.println("c12");
+    //Serial.println("c12");
 
     String mac = String(d.address());
     mac.toLowerCase();
