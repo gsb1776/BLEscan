@@ -21,10 +21,11 @@ void setup() {
   calibrateGyroscope();
   Serial.println("calibration done");
 
-  // if (!WDT.begin(5400)) {
-  //   Serial.println("Error initializing watchdog");
-  //   while (1) {}
-  // }
+  // Upped to 10 seconds since wifi scan can take a bit
+  if (!WDT.begin(10000)) {
+    Serial.println("Error initializing watchdog");
+    while (1) {}
+  }
   Serial.println("watchdog initialized");
 }
 
