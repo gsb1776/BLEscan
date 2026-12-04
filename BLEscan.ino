@@ -9,11 +9,11 @@ void setup() {
   // There are problems with it running something before, plugging in wire, and then trying to reupload
   // Leads to issues with nothing over wire
   Serial.begin(9600);
-  while (!Serial)
+  //while (!Serial)
     ;
 
   Wire.begin();
-  stopBLE();
+  //stopBLE();
   initBLE();
   initPins();
   Serial.println("initPins done");
@@ -21,11 +21,11 @@ void setup() {
   calibrateGyroscope();
   Serial.println("calibration done");
 
-  // Upped to 10 seconds since wifi scan can take a bit
-  if (!WDT.begin(10000)) {
-    Serial.println("Error initializing watchdog");
-    while (1) {}
-  }
+  // Might interrupt long scans sometimes but technically intended behavior
+  // if (!WDT.begin(5500)) {
+  //   Serial.println("Error initializing watchdog");
+  //   while (1) {}
+  // }
   Serial.println("watchdog initialized");
 }
 

@@ -76,37 +76,42 @@ bool mpuAlive(const char* label) {
 
 // Needed to get BLE working
 void resetEsp() {
-  Serial2.begin(115200);                    // UART to the ESP32; 115200 is my assumption, see notes
-  delay(50);
-  static const char RESET[] = "AT+RESET\n";
-  Serial2.write(RESET, sizeof(RESET) - 1);
-  Serial2.flush();
-  Serial2.end();
-  delay(2000);                              // give the ESP time to reboot before touching BLE
+  // Hardware-reset the onboard ESP32-S3 via its dedicated EN pin on UNO R4 WiFi
+  #ifdef PIN_ESP_RESET
+    pinMode(PIN_ESP_RESET, OUTPUT);
+    digitalWrite(PIN_ESP_RESET, LOW);
+    delay(100);
+    digitalWrite(PIN_ESP_RESET, HIGH);
+    delay(800); // Wait for ESP32-S3 ROM bootloader + bridge firmware to boot
+  #else
+    // Fallback: WiFiS3's modem object toggles the hardware reset pin inside begin()
+    modem.begin();
+    delay(500);
+  #endif
 }
 
 void initBLE() {
-  // First try without a reset, since a healthy radio starts right away
+  // Try starting BLE directly first
   if (BLE.begin()) {
     Serial.println("[BLE] ready");
     return;
   }
 
-  // Otherwise reset the radio chip and retry
-  for (int attempt = 1; attempt <= 5; attempt++) {
-    Serial.print("[BLE] init failed, resetting ESP (attempt ");
+  // If the ESP32-S3 was left in Wi-Fi mode from a soft reset, hardware-reset it and retry
+  for (int attempt = 1; attempt <= 3; attempt++) {
+    Serial.print("[BLE] init failed, hardware-resetting ESP32 (attempt ");
     Serial.print(attempt);
     Serial.println(")");
 
     resetEsp();
     if (BLE.begin()) {
       Serial.println("[BLE] ready");
-      delay(500);                           // let the radio settle
+      delay(200);
       return;
     }
   }
 
-  Serial.println("[BLE] giving up: unplug the board for 30 seconds");
+  Serial.println("[BLE] giving up: unplug the board for 5 seconds");
   while (true) delay(1000);
 }
 

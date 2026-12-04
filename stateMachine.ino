@@ -56,11 +56,11 @@ static void changeMode(full_state& next, unsigned long clock)
   updateBuzzer(0);
   updateLed(0);
 
-  if (!next.mode){
-    initBLE();
-  } else {
-    stopBLE();  
-  }
+  // if (!next.mode){
+  //   initBLE();
+  // } else {
+  //   stopBLE();  
+  // }
 
   updateDisplay(next.mode ? "Scan mode:\nWiFi" : "Scan mode:\nBLE");
 }
@@ -107,12 +107,12 @@ full_state updateSM(full_state currState, bool button, bool moved,
 {
   full_state next = currState;
   const unsigned long elapsed = clock - currState.savedClock;
-  Serial.println(elapsed);
-  Serial.println(clock);
-  Serial.println(currState.savedClock);
-  Serial.println(button);
-  Serial.println(rotaryChanged);
-  Serial.println(elapsed >= WAIT_MS && !button && !rotaryChanged);
+  // Serial.println(elapsed);
+  // Serial.println(clock);
+  // Serial.println(currState.savedClock);
+  // Serial.println(button);
+  // Serial.println(rotaryChanged);
+  // Serial.println(elapsed >= WAIT_MS && !button && !rotaryChanged);
 
   switch (currState.state) {
     case s_IDLE:
@@ -131,15 +131,15 @@ full_state updateSM(full_state currState, bool button, bool moved,
         // 2 -> 3 browse -> update mode
         changeMode(next, clock);
       } else if (rotaryChanged && !button) {
-        Serial.println(next.target);
+        // Serial.println(next.target);
         // 2 -> 2: browse -> browse
         selectTarget(next, rotaryPos);
-        Serial.println(next.target);
+        // Serial.println(next.target);
         updateDisplay(deviceListScreen(rotaryPos));
         next.savedClock = millis();
       } else if (elapsed >= WAIT_MS && !button && !rotaryChanged) {   
         // 2 -> 4: browse -> scan
-        Serial.println("elapsed");
+        // Serial.println("elapsed");
         next.rssi = scanForTarget(next.target, next.mode);
         next.smoothedRssi = 0;
         next.savedClock = millis();

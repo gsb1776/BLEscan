@@ -1,0 +1,370 @@
+#include "Modem.h"
+
+#define OK_TOKEN        "OK"
+#define ERROR_TOKEN     "ERROR"
+#define TERM_TOKEN      "\r\n"
+#define RESULT_OK       OK_TOKEN TERM_TOKEN
+#define RESULT_ERROR    OK_TOKEN TERM_TOKEN
+#define RESULT_DATA     "DATA" TERM_TOKEN
+
+using namespace std;
+
+/* -------------------------------------------------------------------------- */
+ModemClass::ModemClass(int tx, int rx) : beginned(false), delete_serial(false), _timeout(MODEM_TIMEOUT), trim_results(true) {
+/* -------------------------------------------------------------------------- */
+   _serial = new UART(tx,rx);
+}
+
+/* -------------------------------------------------------------------------- */
+ModemClass::ModemClass(UART * serial) : beginned(false) , delete_serial(true) , _serial(serial), _timeout(MODEM_TIMEOUT), trim_results(true) {
+/* -------------------------------------------------------------------------- */
+}
+
+/* -------------------------------------------------------------------------- */
+ModemClass::~ModemClass() {
+/* -------------------------------------------------------------------------- */
+   if(_serial != nullptr &&  !delete_serial){
+      delete _serial;
+      _serial = nullptr;
+   }
+}
+
+/* -------------------------------------------------------------------------- */
+void ModemClass::begin(int badurate, int retry){
+/* -------------------------------------------------------------------------- */
+   if(_serial != nullptr && !beginned) {
+      _serial->begin(badurate);
+      string res = "";
+      _serial->flush();
+      modem.timeout(500);
+      while(!beginned && retry > 0) {
+         beginned = modem.write(string(PROMPT(_SOFTRESETWIFI)),res, "%s" , CMD(_SOFTRESETWIFI));
+         retry -= 1;
+      }
+      modem.timeout(MODEM_TIMEOUT);
+   }
+}
+
+/* -------------------------------------------------------------------------- */
+void ModemClass::end(){
+/* -------------------------------------------------------------------------- */
+   _serial->end();
+}
+
+/* -------------------------------------------------------------------------- */
+bool ModemClass::passthrough(const uint8_t *data, size_t size) {
+/* -------------------------------------------------------------------------- */
+   _serial->write(data,size);
+
+   std::string prompt = DO_NOT_CHECK_CMD, data_res;
+   auto res = buf_read(prompt, data_res);
+
+   if(_serial_debug && _debug_level >= 2) {
+      _serial_debug->print("   ANSWER (passthrough): ");
+      _serial_debug->println(data_res.c_str());
+      if(res == Ok) {
+         _serial_debug->println("   Result: OK");
+      } else if(res == Error) {
+         _serial_debug->println("   Result: ERROR");
+      } else if(res == Timeout) {
+         _serial_debug->println("   Result: TIMEOUT");
+      } else {
+         _serial_debug->println("   Result: ParseError");
+      }
+   }
+
+   return res == Ok;
+}
+
+/* -------------------------------------------------------------------------- */
+void ModemClass::write_nowait(const string &cmd, string &str, const char * fmt, ...) {
+/* -------------------------------------------------------------------------- */
+   (void)cmd;
+   (void)str;
+
+   va_list va;
+   va_start (va, fmt);
+   vsnprintf((char *)tx_buff, MAX_BUFF_SIZE, fmt, va);
+   va_end (va);
+
+   if(_serial_debug && _debug_level >= 2) {
+      _serial_debug->print("REQUEST (passthrough): ");
+      _serial_debug->write(tx_buff,strlen((char *)tx_buff));
+      _serial_debug->println();
+   }
+
+   _serial->write(tx_buff,strlen((char *)tx_buff));
+   return;
+}
+
+
+/* -------------------------------------------------------------------------- */
+bool ModemClass::write(const string &prompt, string &data_res, const char * fmt, ...){
+/* -------------------------------------------------------------------------- */
+
+   data_res.clear();
+   va_list va;
+   va_start (va, fmt);
+   vsnprintf((char *)tx_buff, MAX_BUFF_SIZE, fmt, va);
+   va_end (va);
+
+   if(_serial_debug) {
+      _serial_debug->println();
+      _serial_debug->print("REQUEST: ");
+      _serial_debug->write(tx_buff,strlen((char *)tx_buff));
+      _serial_debug->println();
+   }
+
+   _serial->write(tx_buff,strlen((char *)tx_buff));
+
+   auto res = buf_read(prompt, data_res);
+
+   if(_serial_debug) {
+      _serial_debug->print("   ANSWER: ");
+      _serial_debug->println(data_res.c_str());
+      if(res == Ok) {
+         _serial_debug->println("   Result: OK");
+      } else if(res == Error) {
+         _serial_debug->println("   Result: ERROR");
+      } else if(res == Timeout) {
+         _serial_debug->println("   Result: TIMEOUT");
+      } else {
+         _serial_debug->println("   Result: ParseError");
+      }
+   }
+
+   return res == Ok;
+}
+
+
+
+
+/* -------------------------------------------------------------------------- */
+ModemClass::ParseResult ModemClass::buf_read(const string &prompt, string &data_res) {
+/* -------------------------------------------------------------------------- */
+   enum class at_parse_state_t {
+      Begin       = 0,
+      Cmd         = 1,
+      Data        = 2,
+      Sized       = 3,
+      ResWaitLF   = 4,
+      Res         = 5,
+      Error       = 6,
+      ParseError  = 7,
+      Ok          = 8,
+      Completed   = 9,
+   };
+
+   at_parse_state_t state = at_parse_state_t::Begin;
+   std::string commandName;
+
+   ModemClass::ParseResult res = Error;
+   unsigned int sized_read_size = 0;
+   unsigned int sized_read_count = 0;
+   unsigned int result_parse = 0;
+   bool restart = false,
+        consume_char = true;
+
+   char c;
+   char tail[4] = {0, 0, 0, 0}; // Rolling 4-byte window to detect "OK\r\n" even if a byte dropped
+
+   const bool check_prompt = (prompt != DO_NOT_CHECK_CMD);
+   const size_t MAX_STORED_DATA_SIZE = 2048;
+
+   unsigned long start_time = millis();
+   while(state != at_parse_state_t::Completed) {
+
+      if(millis() - start_time > _timeout) {
+         res = Timeout;
+         break;
+      }
+
+      if(consume_char && !_serial->available()) {
+         continue;
+      } else if(consume_char) {
+         c = _serial->read();
+      } else if(!consume_char) {
+         consume_char = true;
+      }
+
+      switch(state) {
+      case at_parse_state_t::Begin:
+         if(c == '+') {
+            commandName += c;
+            state = at_parse_state_t::Cmd;
+         } else if(c == RESULT_OK[result_parse]) {
+            restart = check_prompt;
+            state = at_parse_state_t::Ok;
+            result_parse++;
+         } else if(c == RESULT_ERROR[result_parse]) {
+            restart = check_prompt;
+            state = at_parse_state_t::Error;
+            result_parse++;
+         }
+         break;
+
+      case at_parse_state_t::Cmd:
+         if(c == ':' || c == '=') {
+            commandName += c;
+            if (check_prompt && commandName != prompt) {
+               restart = true;
+               commandName = "";
+            }
+            state = at_parse_state_t::Data;
+            data_res = "";
+         } else {
+            commandName += c;
+         }
+         break;
+
+      case at_parse_state_t::Data:
+         if(c == '|') {
+            sized_read_size = atoi(data_res.c_str());
+            data_res.clear();
+            if (sized_read_size != 0) {
+               size_t reserve_len = (sized_read_size > MAX_STORED_DATA_SIZE) ? MAX_STORED_DATA_SIZE : sized_read_size;
+               data_res.reserve(reserve_len + 1);
+               state = at_parse_state_t::Sized;
+            } else {
+               state = at_parse_state_t::Res;
+            }
+         } else if(c == '\r') {
+            state = at_parse_state_t::ResWaitLF;
+         } else if(c == '\n') {
+            state = at_parse_state_t::Res;
+         } else if(data_res.size() < MAX_STORED_DATA_SIZE) {
+            if(trim_results && c != ' ') {
+               data_res += c;
+            } else if(!trim_results) {
+               data_res += c;
+            }
+         }
+         break;
+
+      case at_parse_state_t::Sized:
+         // NO Serial.print inside here—drain Serial2 at full speed!
+         if(data_res.size() < MAX_STORED_DATA_SIZE) {
+            data_res += c;
+         }
+
+         tail[0] = tail[1];
+         tail[1] = tail[2];
+         tail[2] = tail[3];
+         tail[3] = c;
+
+         sized_read_count++;
+
+         // Normal completion when exact byte count arrives
+         if(sized_read_count == sized_read_size) {
+            if(sized_read_size > MAX_STORED_DATA_SIZE) {
+               size_t last_eol = data_res.rfind("\r\n");
+               if(last_eol != std::string::npos) {
+                  data_res.erase(last_eol + 2);
+               }
+            }
+            state = at_parse_state_t::Res;
+         }
+         // Failsafe: if a UART byte was dropped mid-burst, catch the trailing "OK\r\n" anyway
+         else if(tail[0] == 'O' && tail[1] == 'K' && tail[2] == '\r' && tail[3] == '\n') {
+            size_t last_eol = data_res.rfind("\r\n");
+            if(last_eol != std::string::npos) {
+               data_res.erase(last_eol + 2);
+            }
+            res = Ok;
+            state = at_parse_state_t::Completed;
+         }
+         break;
+
+      case at_parse_state_t::ResWaitLF:
+         if(c == '\n') {
+            state = at_parse_state_t::Res;
+         }
+         /* fall through */
+
+      case at_parse_state_t::Res:
+         if(data_res == OK_TOKEN) {
+            res = Ok;
+            state = at_parse_state_t::Completed;
+         } else if(data_res == ERROR_TOKEN) {
+            res = Error;
+            state = at_parse_state_t::Completed;
+         } else if(c == RESULT_OK[0]) {
+            state = at_parse_state_t::Ok;
+            result_parse = 1;
+         } else if(c == RESULT_ERROR[0]) {
+            state = at_parse_state_t::Error;
+            result_parse = 1;
+         } else if(c == '\r') {
+            state = at_parse_state_t::ResWaitLF;
+         } else if(c == '\n') {
+            state = at_parse_state_t::Res;
+         } else {
+            state = at_parse_state_t::ParseError;
+         }
+         break;
+
+      case at_parse_state_t::Ok:
+         if(c == RESULT_OK[result_parse]) {
+            result_parse++;
+            if(result_parse == strlen(RESULT_OK)) {
+               if(restart) {
+                  state = at_parse_state_t::Begin;
+                  result_parse = 0;
+                  restart = false;
+                  data_res = "";
+               } else {
+                  res = Ok;
+                  state = at_parse_state_t::Completed;
+               }
+            }
+         } else {
+            state = at_parse_state_t::ParseError;
+         }
+         break;
+
+      case at_parse_state_t::Error:
+         if(c == RESULT_ERROR[result_parse]) {
+            result_parse++;
+            if(result_parse == strlen(RESULT_ERROR)) {
+               if(restart) {
+                  state = at_parse_state_t::Begin;
+                  result_parse = 0;
+                  restart = false;
+                  data_res = "";
+               } else {
+                  res = Error;
+                  state = at_parse_state_t::Completed;
+               }
+            }
+         } else {
+            state = at_parse_state_t::ParseError;
+         }
+         break;
+
+      case at_parse_state_t::ParseError:
+         if(c == '\n') {
+            if(restart) {
+               state = at_parse_state_t::Begin;
+               result_parse = 0;
+               restart = false;
+               data_res = "";
+            } else {
+               res = ParseError;
+               state = at_parse_state_t::Completed;
+            }
+         }
+         break;
+
+      case at_parse_state_t::Completed:
+         break;
+      }
+   }
+
+   return res;
+}
+
+#ifdef ARDUINO_UNOWIFIR4
+   ModemClass modem = ModemClass(&Serial2);
+#else
+   ModemClass modem = ModemClass(D24,D25);
+#endif

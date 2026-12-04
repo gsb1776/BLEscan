@@ -73,7 +73,7 @@ int updateBLE(String target) {
     const unsigned long SCAN_WINDOW_MS = 5000;
 
     Serial.println("[BLE] Starting discovery...");
-    BLE.stopScan();
+    //BLE.stopScan();
     BLE.scan(false);   // true = report duplicates, so RSSI keeps refreshing
 
     unsigned long start = millis();
