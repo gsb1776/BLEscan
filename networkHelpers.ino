@@ -214,21 +214,32 @@ int updateRssi(int rssi) {
   if (smooth == 0 || selected != lastSelected) {
     smooth = rssi;                      // first reading or new target: start from the raw value
   } else {
-    // Time constant in ms: larger = smoother but slower to react (mode: true = WiFi)
-    const float tau = mode ? 1500.0f : 500.0f;
+    float err = rssi - smooth;
+    float absErr = fabsf(err);
+
+    // Time constants in ms: small errors are mostly jitter, so smooth them heavily;
+    // big errors mean the target (or you) actually moved, so follow quickly.
+    const float tauSlow = mode ? 2000.0f : 1000.0f;   // used when |err| <= JITTER_DB
+    const float tauFast = mode ? 400.0f  : 150.0f;    // used when |err| >= MOVE_DB
+    const float JITTER_DB = 2.0f;
+    const float MOVE_DB   = 10.0f;
+
+    float t = constrain((absErr - JITTER_DB) / (MOVE_DB - JITTER_DB), 0.0f, 1.0f);
+    float tau = tauSlow + (tauFast - tauSlow) * t;    // blend between slow and fast
+
     float dt = (float)(now - lastT);
-    smooth += (rssi - smooth) * dt / (tau + dt);
+    smooth += err * dt / (tau + dt);
   }
   lastSelected = selected;
   lastT = now;
 
-  // Scale dBm to 0-100 with a curve, so mid-range signals no longer read high.
-  // A less negative RSSI = stronger signal (-40 dBm is much stronger than -80 dBm).
-  const float weak   = mode ? -95.0f  : -100.0f;   // at or below this = 0
-  const float strong = mode ? -35.0f  : -45.0f;    // at or above this = 100
+  // Scale dBm to 0-100. A less negative RSSI = stronger signal.
+  const float weak   = -80.0f;          // at or below this = 0
+  const float strong = -20.0f;          // at or above this = 100
+  const float CURVE  = 2.0f;            // 1.0 = linear; higher pushes mid-range scores lower
 
   float x = constrain((smooth - weak) / (strong - weak), 0.0f, 1.0f);   // 0.0 to 1.0, linear
-  return (int)lroundf(x * x * 100.0f);             // squaring pushes the middle of the range down
+  return (int)lroundf(powf(x, CURVE) * 100.0f);
 }
 
 // Wrapper to direct to either wifi or BLE scan
