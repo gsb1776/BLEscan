@@ -120,7 +120,7 @@ full_state updateSM(full_state currState, bool button, bool moved,
         updateDeviceList(next.mode);
         selectTarget(next, rotaryPos);
         updateDisplay(deviceListScreen(rotaryPos));
-        next.savedClock = millis();
+        next.savedClock = clock;
         next.state = s_BROWSE;
       }
       break;
@@ -156,7 +156,7 @@ full_state updateSM(full_state currState, bool button, bool moved,
         updateDeviceList(next.mode);
         selectTarget(next, rotaryPos);
         updateDisplay(deviceListScreen(rotaryPos));
-        next.savedClock = clock;
+        next.savedClock = millis(); // bc ble takes so long
         next.state = s_BROWSE;
       }
       break;
@@ -172,7 +172,7 @@ full_state updateSM(full_state currState, bool button, bool moved,
         updateDeviceList(next.mode);
         selectTarget(next, rotaryPos);
         updateDisplay(deviceListScreen(rotaryPos));
-        next.savedClock = clock;
+        next.savedClock = millis();
         next.state = s_BROWSE;
       } else if (!moved && !button && !rotaryChanged) {
         // 4 -> 4 (A): scan -> scan
