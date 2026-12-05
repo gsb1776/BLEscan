@@ -108,9 +108,12 @@ int updateBLE(String target) {
   // list (and the knob's wraparound range) never grows mid-tracking.
   for (int n = 0; n < MAX_PACKETS_PER_CALL && millis() - drainStart < DRAIN_BUDGET_MS; n++) {
     //Serial.println("c1");
+    // Refresh before and after BLE available scan since this can take a bit
+    WDT.refresh();
     BLEDevice d = BLE.available();
     if (!d) break;
     //Serial.println("c12");
+    WDT.refresh();
 
     String mac = String(d.address());
     mac.toLowerCase();

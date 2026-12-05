@@ -27,10 +27,10 @@ void setup() {
   Serial.println("calibration done");
 
   // Might interrupt long scans sometimes but technically intended behavior
-  // if (!WDT.begin(5500)) {
-  //   Serial.println("Error initializing watchdog");
-  //   while (1) {}
-  // }
+  if (!WDT.begin(5500)) {
+    Serial.println("Error initializing watchdog");
+    while (1) {}
+  }
   Serial.println("watchdog initialized");
 }
 
