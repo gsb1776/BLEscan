@@ -47,7 +47,7 @@ static bool lcdReady = false;
 // Can tune further for testing
 
 const float ACC_THRESHOLD = 0.2;  // g
-const float GYRO_THRESHOLD = 5.0;  // degrees/second
+const float GYRO_THRESHOLD = 20.0;  // degrees/second
 
 // Are we scanning BLE or not?
 
