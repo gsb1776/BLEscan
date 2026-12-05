@@ -3,10 +3,8 @@
 #include <Arduino.h>
 
 #define TESTING
-// #include <BLEDevice.h>
-// #include <BLEScan.h>
-// #include <BLEAdvertisedDevice.h>
 
+// State struct def
 typedef enum {
   s_IDLE = 1,
   s_SCAN_CALC = 2,
@@ -25,6 +23,7 @@ typedef struct {
   fsm_state state;
 } full_state;
 
+// Define variables our helpers all need access to
 extern volatile int rotaryCounter;
 extern volatile bool rotaryChanged;
 extern volatile bool buttonPending;
@@ -64,7 +63,7 @@ void updateDisplay(const char* text);
 bool getMoveReading();
 // Hit piezo buzzer with frequency for RSSI dist
 void updateBuzzer(int strength);
-// BELOW THIS ARE NETWORK TEST
+// BELOW THESE ARE NETWORK HELPERS
 // Update our list based on scan results
 // Takes in ID, RSSI, and last seen time which are saved in 3 diff lists that can be cycled through
 void updateList(String id, int rssi, unsigned long t);

@@ -9,20 +9,14 @@ void setup() {
   // There are problems with it running something before, plugging in wire, and then trying to reupload
   // Leads to issues with nothing over wire
   Serial.begin(9600);
-  //while (!Serial)
-
-  // pinMode(34, OUTPUT);
-  // digitalWrite(34, LOW);
-  // delay(100);
-  // digitalWrite(34, HIGH);
-  // delay(800);
 
   Wire.begin();
-  //stopBLE();
+  // Start our pins and BLE
   initBLE();
   initPins();
   Serial.println("initPins done");
 
+  // Calibrate our gyroscope for accurate movement readings
   calibrateGyroscope();
   Serial.println("calibration done");
 
@@ -47,7 +41,9 @@ void loop() {
   // pet WDT
   WDT.refresh();
 
+  // Get our new state using existing inputs
   fs = updateSM(fs, buttonPending, getMoveReading(), rotaryChanged, rotaryCounter, millis());
 
+  // Prevent cycling too rapidly
   delay(10);
 }

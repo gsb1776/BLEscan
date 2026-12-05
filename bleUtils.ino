@@ -1,3 +1,4 @@
+// LCD package
 #include <LiquidCrystal_I2C.h>
 #include <math.h>
 // Necessary scanning packages
@@ -5,25 +6,26 @@
 #include <WiFiS3.h>
 #include "BLEscan.h"
 
-// LCD definition
+// LCD I2C definition
 LiquidCrystal_I2C lcd(0x27, 20, 4);  
 
 // Define input pins
-#define ROT_A D3     // encoder A (moved from D3, which is now the red LED)
+#define ROT_A D3     // encoder A 
 #define ROT_B A3    // encoder B
-#define BUTTON D2     // color button (wired to GND, uses INPUT_PULLUP)
-#define LED_RED D4
-#define LED_GREEN D5
-#define LED_BLUE D6
-#define PIEZO D7
+#define BUTTON D2     // button
+#define LED_RED D4.   // R
+#define LED_GREEN D5    // B
+#define LED_BLUE D6   // B
+#define PIEZO D7    // Buzzer
 
-// NEEDS MODIFICATION later to match the specs of scanner
-// MAX redefines each time we scan
+// Sets encoder sensitivity, 4 seems to work best
 const int COUNTS_PER_STEP = 4;    // raw encoder pulses per click
 
+// Trackers for the encoder status
 volatile int rotaryCounter = 0;
+// ISR flags
 volatile bool rotaryChanged = false;
-volatile bool buttonPending = false; // if button has been dealt with yet
+volatile bool buttonPending = false;
 volatile unsigned long buttonEdgeTime = 0;
 uint8_t encoderState = 0;
 
@@ -40,37 +42,37 @@ float gyroBiasX = 0;
 float gyroBiasY = 0;
 float gyroBiasZ = 0;
 
-// To prevent LCD issues we were having with SPI
+// To prevent LCD issues we were having with I2C
 static bool lcdReady = false;
 
 // Movement sensitivity
 // Can tune further for testing
+const float ACC_THRESHOLD = 0.2;  // g, responds to walking and shaking
+const float GYRO_THRESHOLD = 20.0;  // degrees/second, responds to turning
 
-const float ACC_THRESHOLD = 0.2;  // g
-const float GYRO_THRESHOLD = 20.0;  // degrees/second
-
-// Are we scanning BLE or not?
-
+// Code to map a 0-100 strength to a color
 void updateLed(int strength)   // 0 = red, 50 = yellow, 100 = green
 {
   strength = constrain(strength, 0, 100);
   int red   = (strength < 50) ? 255 : map(strength, 50, 100, 255, 0);
   int green = (strength < 50) ? map(strength, 0, 50, 0, 255) : 255;
-  analogWrite(LED_RED,   red);
+  analogWrite(LED_RED, red);
   analogWrite(LED_GREEN, green);
-  analogWrite(LED_BLUE,  0);
+  analogWrite(LED_BLUE, 0);
 }
 
+// Helper to check that our accelerometer is working
 bool mpuAlive(const char* label) {
   Wire.beginTransmission(MPU_ADDR);
+  // Uses Wire, I2C comms protocol
   Wire.write(0x75);
   uint8_t err = Wire.endTransmission(false);
   uint8_t got = Wire.requestFrom((uint8_t)MPU_ADDR, (uint8_t)1);
   uint8_t id = got ? Wire.read() : 0;
   Serial.print(label);
-  Serial.print(": err=");  Serial.print(err);
-  Serial.print(" got=");   Serial.print(got);
-  Serial.print(" id=0x");  Serial.println(id, HEX);
+  Serial.print(": err="); Serial.print(err);
+  Serial.print(" got="); Serial.print(got);
+  Serial.print(" id=0x"); Serial.println(id, HEX);
   return err == 0 && got == 1;
 }
 
@@ -89,11 +91,13 @@ void resetEsp() {
   delay(1000); // Wait for ESP32-S3 bootloader + bridge firmware to finish starting
 }
 
+// Function to start the BLE process
 void initBLE() {
   // Always hardware-reset the ESP32-S3 on boot so pressing RESET or re-uploading
   // clears any stale Wi-Fi/BLE state left from the previous run
   resetEsp();
 
+  // Try 3 times to start BLE
   for (int attempt = 1; attempt <= 3; attempt++) {
     if (BLE.begin()) {
       Serial.println("[BLE] ready");
@@ -111,33 +115,40 @@ void initBLE() {
   while (true) delay(1000);
 }
 
+// Wrapper for setting up all the pins, done in setup()
 void initPins() {
+  // Encoder and button inputs
   pinMode(ROT_A, INPUT_PULLUP);
   pinMode(ROT_B, INPUT_PULLUP);
   pinMode(BUTTON, INPUT_PULLUP);
 
+  // RGB outputs
   pinMode(LED_RED, OUTPUT);
   pinMode(LED_GREEN, OUTPUT);
   pinMode(LED_BLUE, OUTPUT);
   // Define piezo speaker
   pinMode(PIEZO, OUTPUT);
 
-  //updateLed(); // start on red
-
+  // Initialize the encoder status
   encoderState = (digitalRead(ROT_A) << 1) | digitalRead(ROT_B);
 
+  // Set up our ISRs for the encoder and button
+  // This lets us catch twists/presses even inside a blocking wifi/BLE scan
   attachInterrupt(digitalPinToInterrupt(ROT_A), rotaryISR, CHANGE);
   attachInterrupt(digitalPinToInterrupt(ROT_B), rotaryISR, CHANGE);
   attachInterrupt(digitalPinToInterrupt(BUTTON), buttonISR, CHANGE);
 
+  // Start our screen and wipe it, demonstrating device is on
   lcd.init();
   lcd.backlight();
   lcd.clear();
   lcdReady = true;
 }
 
+// Catch the ISR for rotary encoder twist
 void rotaryISR()
 {
+  // Table to map twists to increment/decrement of values
   static const int8_t encoderTable[16] = {
      0, -1,  1,  0,
      1,  0,  0, -1,
@@ -145,9 +156,11 @@ void rotaryISR()
      0,  1, -1,  0
   };
 
+  // Update our encoder based on the table
   uint8_t newState = (digitalRead(ROT_A) << 1) | digitalRead(ROT_B);
   int8_t move = encoderTable[(encoderState << 2) | newState];
 
+  // Update our counter, and raise the rotaryChanged flag that can be seen elsewhere
   if (move != 0) {
     rotaryCounter += move;
     rotaryChanged = true;
@@ -156,6 +169,7 @@ void rotaryISR()
   encoderState = newState;
 }
 
+// Simple button ISR handler, incorporating edge time to prevent bouncing
 void buttonISR()
 {
   buttonEdgeTime = millis();
@@ -163,8 +177,10 @@ void buttonISR()
 }
 
 // Update variables for readings of button/encoder seen in ISR
+// This must be called in order to lower the ISR flag and see another interrupt
 void updateTarget()
 {
+  // Grab our values without interrupts
   noInterrupts();
   bool changed = rotaryChanged;
   int  counts  = rotaryCounter;
@@ -174,34 +190,35 @@ void updateTarget()
   // Update local encoder value
   if (changed) {
     // Try using device count, which updates dynamically, for the limit to encoder
-    int range = deviceCount;                          // n devices -> selected is 0..n-1
+    int range = deviceCount;   // n devices -> selected is 0..n-1
     if (range > 0) {
       int steps = counts / COUNTS_PER_STEP;
-      selected  = ((steps % range) + range) % range;  // wrap in both directions
+      selected  = ((steps % range) + range) % range;  // wrap in both directions with mod
     } else {
-      selected = 0;                                   // nothing to select yet
+      selected = 0;   // nothing to select yet
     }
   }
 
-  // if button pressed, change color
-  // No interrupts due to changes messing i t up
+  // No interrupts for button as well
   noInterrupts();
   bool pending = buttonPending;
   unsigned long edgeTime = buttonEdgeTime;
   interrupts();
 
-  // if the button has changed + 10ms have passed since most recent change
+  // if the button has changed + 10ms have passed since most recent change lower flag and process
   if (pending && (millis() - edgeTime >= 10)) {
     noInterrupts();
     buttonPending = false;
     interrupts();
 
+    // See if we it is pressed currently
     bool pressedNow = (digitalRead(BUTTON) == LOW); 
 
+    // Check if we are pressed and no longer held down
     if (pressedNow && !buttonDown) {
       buttonDown = true;
+      // Flip mode, core of the function for button handling
       mode = !mode;
-      //updateLed();
       Serial.print("Mode: ");
       Serial.println(mode);
     }
@@ -211,7 +228,7 @@ void updateTarget()
   }
 }
 
-// Write to LCD
+// Helper to write to LCD
 void updateDisplay(const char* text)
 {
   if (!lcdReady) return;
@@ -250,7 +267,6 @@ void updateDisplay(const char* text)
 
 // Initial calibration of our gyroscope biases
 void calibrateGyroscope() {
-  // Initial gyroscope setup and start it
 
   // Wake up sensor, beginning transmission and checking that it works
   Wire.beginTransmission(MPU_ADDR);
@@ -269,6 +285,7 @@ void calibrateGyroscope() {
 
   Serial.println("MPU6050 connected.");
 
+  // This section tracks 
   long sumX = 0;
   long sumY = 0;
   long sumZ = 0;
@@ -278,6 +295,7 @@ void calibrateGyroscope() {
 
   int validSamples = 0;
 
+  // Do a bunch of samples to collect total error
   for (int i = 0; i < CALIBRATION_SAMPLES; i++) {
 
     Wire.beginTransmission(MPU_ADDR);
@@ -290,6 +308,7 @@ void calibrateGyroscope() {
       int16_t rawY = (int16_t)(Wire.read() << 8 | Wire.read());
       int16_t rawZ = (int16_t)(Wire.read() << 8 | Wire.read());
 
+      // Add our total stationary biases
       sumX += rawX;
       sumY += rawY;
       sumZ += rawZ;
@@ -305,17 +324,20 @@ void calibrateGyroscope() {
     while (1);
   }
 
+  // Then our bias is the movement over samples
   gyroBiasX = sumX / (float)validSamples / 131.0;
   gyroBiasY = sumY / (float)validSamples / 131.0;
   gyroBiasZ = sumZ / (float)validSamples / 131.0;
 }
 
+// This helper tells us if we are moving at a given time
 bool getMoveReading() {
   // Read accelerometer and gyroscope
   Wire.beginTransmission(MPU_ADDR);
   Wire.write(0x3B);
   uint8_t err = Wire.endTransmission(false);
 
+  // Try to pull from wire and print error if I2C is broken
   uint8_t got = Wire.requestFrom((uint8_t)MPU_ADDR, (uint8_t)14, (uint8_t)true);
   if (err != 0 || got != 14) {
     Serial.print("I2C err=");
@@ -324,12 +346,6 @@ bool getMoveReading() {
     Serial.println(got);
     return false;
   }
-
-  // if (Wire.requestFrom(MPU_ADDR, 14, true) != 14) {
-  //   Serial.println("Sensor read error!");
-  //   delay(50);
-  //   return false;
-  // }
 
   int16_t rawAX = (int16_t)(Wire.read() << 8 | Wire.read());
   int16_t rawAY = (int16_t)(Wire.read() << 8 | Wire.read());
@@ -374,7 +390,7 @@ bool getMoveReading() {
   // Overall movement detection
   bool moving = accelerationMovement || rotationMovement;
 
-  // Output, can comment out
+  // Output, can comment out or keep in for testing
   // Serial.print("ACC magnitude: ");
   // Serial.print(accMagnitude, 3);
 
@@ -390,10 +406,12 @@ bool getMoveReading() {
   // Serial.print(gz, 2);
   // Serial.println();
 
+  // Return a single bool for if we are moving using our thresholds
   return moving;
 }
 
 // Pitch follows signal strength: weak = low pitch, strong = high pitch, 0 = silent
+// Takes in a single 0-100
 void updateBuzzer(int strength) {
   static unsigned int lastFreq = 0;
 
@@ -403,9 +421,10 @@ void updateBuzzer(int strength) {
     return;
   }
 
+  // Map to frequencies
   unsigned int freq = map(constrain(strength, 1, 100), 1, 100, 500, 2500);  // Hz
-  if (freq != lastFreq) {          // only retune when the pitch actually changes
-    tone(PIEZO, freq);             // no duration: plays until changed or stopped
+  if (freq != lastFreq) { // only retune when the pitch actually changes
+    tone(PIEZO, freq);  // no duration: plays until changed or stopped
     lastFreq = freq;
   }
 }
