@@ -13,7 +13,7 @@ LiquidCrystal_I2C lcd(0x27, 20, 4);
 #define ROT_A D3     // encoder A 
 #define ROT_B A3    // encoder B
 #define BUTTON D2     // button
-#define LED_RED D4.   // R
+#define LED_RED D4   // R
 #define LED_GREEN D5    // B
 #define LED_BLUE D6   // B
 #define PIEZO D7    // Buzzer
@@ -51,6 +51,7 @@ const float ACC_THRESHOLD = 0.2;  // g, responds to walking and shaking
 const float GYRO_THRESHOLD = 20.0;  // degrees/second, responds to turning
 
 // Code to map a 0-100 strength to a color
+#ifndef TESTING
 void updateLed(int strength)   // 0 = red, 50 = yellow, 100 = green
 {
   strength = constrain(strength, 0, 100);
@@ -60,6 +61,16 @@ void updateLed(int strength)   // 0 = red, 50 = yellow, 100 = green
   analogWrite(LED_GREEN, green);
   analogWrite(LED_BLUE, 0);
 }
+#else
+// test double for testing
+int testLedCalls = 0;
+int testLedLevel = -1;
+void updateLed(int strength)
+{
+  testLedCalls++;
+  testLedLevel = strength;
+}
+#endif
 
 // Helper to check that our accelerometer is working
 bool mpuAlive(const char* label) {
@@ -229,6 +240,7 @@ void updateTarget()
 }
 
 // Helper to write to LCD
+#ifndef TESTING
 void updateDisplay(const char* text)
 {
   if (!lcdReady) return;
@@ -264,6 +276,16 @@ void updateDisplay(const char* text)
     }
   }
 }
+#else
+// test double for testing
+int testDisplayCalls = 0;
+String testDisplayText = "";
+void updateDisplay(const char* text)
+{
+  testDisplayCalls++;
+  testDisplayText = text;
+}
+#endif
 
 // Initial calibration of our gyroscope biases
 void calibrateGyroscope() {
@@ -412,6 +434,7 @@ bool getMoveReading() {
 
 // Pitch follows signal strength: weak = low pitch, strong = high pitch, 0 = silent
 // Takes in a single 0-100
+#ifndef TESTING
 void updateBuzzer(int strength) {
   static unsigned int lastFreq = 0;
 
@@ -428,3 +451,12 @@ void updateBuzzer(int strength) {
     lastFreq = freq;
   }
 }
+#else
+// test double for testing
+int testBuzzerCalls = 0;
+int testBuzzerLevel = -1;
+void updateBuzzer(int strength) {
+  testBuzzerCalls++;
+  testBuzzerLevel = strength;
+}
+#endif

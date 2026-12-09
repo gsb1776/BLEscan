@@ -269,6 +269,7 @@ int updateRssi(int rssi) {
 }
 
 // Wrapper to direct to either wifi or BLE scan
+#ifndef TESTING
 int scanForTarget(String target, bool wifi) {
   if (wifi) {
     return updateWifi(target);
@@ -276,3 +277,22 @@ int scanForTarget(String target, bool wifi) {
     return updateBLE(target);
   }
 }
+#else
+// test double for testing
+int testScanCalls = 0;
+String testScanTarget = "";
+bool testScanWifi = false;
+int scanForTarget(String target, bool wifi) {
+  testScanCalls++;
+  testScanTarget = target;
+  testScanWifi = wifi;
+  if (target.length() == 0) {
+    clearDeviceLists();
+    updateList(wifi ? "FAKE_WIFI_1" : "aa:00:00:00:00:01", -50, 1000);
+    updateList(wifi ? "FAKE_WIFI_2" : "aa:00:00:00:00:02", -65, 1000);
+    updateList(wifi ? "FAKE_WIFI_3" : "aa:00:00:00:00:03", -80, 1000);
+    return deviceRSSI[0];
+  }
+  return lastUpdateRSSI(target);
+}
+#endif
