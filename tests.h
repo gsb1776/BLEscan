@@ -1,5 +1,6 @@
 #pragma once
 
+// Set to 1 for testing mode
 #define RUN_TESTS 0
 
 #if RUN_TESTS
@@ -26,6 +27,7 @@ extern int testLedLevel;
 extern int testBuzzerCalls;
 extern int testBuzzerLevel;
 
+// Clear all testing double vals
 static void resetDoubles() {
   testScanCalls = 0;
   testScanTarget = "";
@@ -115,6 +117,7 @@ static const char* stateName(fsm_state s) {
   }
 }
 
+// Phony state generator for tests
 static full_state makeState(fsm_state s, const String& target, bool wifi,
                             int rssi, int smoothed, unsigned long savedClock) {
   full_state fs;
@@ -170,6 +173,7 @@ static unsigned long nextClock() {
   return testClock;
 }
 
+// If we are in unit test mode do these checks
 #ifdef TESTING
 static void checkVars(const char* id, const full_state& r, const full_state& e, bool timerRestarts) {
   checkState(id, r, e.state);

@@ -2,6 +2,7 @@
 #pragma once
 #include <Arduino.h>
 
+// Uncomment for unit testing mode, comment out for integration test or real run
 // #define TESTING
 
 // State struct def
