@@ -43,7 +43,7 @@ static void printCase(const char* id, fsm_state st, bool b, bool m, bool k, unsi
   Serial.println(wait);
 }
 
-// test to check deviceAt picks by knob position and wraps both ways
+// checks that picking a device by knob position wraps around at both ends of the list
 static void testA1() {
   loadThree();
   checkStr("A1", "position 0 is A", deviceAt(0), NET_A);
@@ -55,7 +55,7 @@ static void testA1() {
   checkStr("A1", "empty list gives a blank name", deviceAt(5), "");
 }
 
-// test to check updateList adds new devices and refreshes known ones
+// checks that a scan adds new devices to the list and updates ones already in it
 static void testA2() {
   clearDeviceLists();
   updateList(NET_A, -60, 100);
@@ -73,7 +73,7 @@ static void testA2() {
   checkStr("A2", "second device goes in slot 1", deviceList[1], NET_B);
 }
 
-// test to check the list stops at 32 devices without overwriting any
+// checks that the device list stops at 32 devices without overwriting any
 static void testA3() {
   clearDeviceLists();
   for (int i = 0; i < MAX_DEVICES; i++) updateList(numbered(i), -50 - i, 1000);
@@ -88,7 +88,7 @@ static void testA3() {
   checkInt("A3", "100 devices still gives 32", deviceCount, MAX_DEVICES);
 }
 
-// test to check clearDeviceLists empties the list and resets selected
+// checks that clearing the device list empties it and resets the selection
 static void testA4() {
   loadThree();
   selected = 2;
@@ -101,7 +101,7 @@ static void testA4() {
   checkInt("A4", "selected is 0", selected, 0);
 }
 
-// test to check lastUpdateRSSI and lastUpdateTime for listed and missing devices
+// checks the last seen signal and time for devices in the list and not in it
 static void testA5() {
   loadThree();
   checkInt("A5", "RSSI of B is -70", lastUpdateRSSI(NET_B), -70);
@@ -111,7 +111,7 @@ static void testA5() {
   checkInt("A5", "names are case sensitive", lastUpdateRSSI("ut_net_b"), 0);
 }
 
-// test to check one knob click (4 counts) moves the selection one device and clears the knob flag
+// checks that one knob click moves the selection by exactly one device
 static void testB1() {
   loadThree();
   turnKnobTo(4);
@@ -133,7 +133,7 @@ static void testB1() {
   selected = 0;
 }
 
-// test to check the button flag stays up for 10 ms of bounce and then clears
+// checks that the button ignores 10 ms of switch bounce
 static void testB2() {
   bool savedMode = mode;
   rotaryChanged = false;
@@ -148,7 +148,7 @@ static void testB2() {
   buttonDown = false;
 }
 
-// test to check smoothRssi maps -70 to -50 dBm onto 0 to 100 and clamps
+// checks that signal strength is converted to a 0 to 100 level and capped at both ends
 static void testC1() {
   checkInt("C1", "0 (not found) gives 0", smoothRssi(0, 0), 0);
   checkInt("C1", "-70 gives 0", smoothRssi(-70, 0), 0);
@@ -158,7 +158,7 @@ static void testC1() {
   checkInt("C1", "-30 clamps to 100", smoothRssi(-30, 0), 100);
 }
 
-// test to check smoothRssi moves a quarter of the way toward each new reading
+// checks that the smoothed signal moves a quarter of the way toward each new reading
 static void testC2() {
   checkInt("C2", "50 then -50 gives 63", smoothRssi(-50, 50), 63);
   checkInt("C2", "50 then -70 gives 38", smoothRssi(-70, 50), 38);
@@ -166,7 +166,7 @@ static void testC2() {
   checkInt("C2", "80 then 0 drops to 0", smoothRssi(0, 80), 0);
 }
 
-// test to check updateRssi maps -80 to -20 dBm onto 0 to 100 on a curve
+// checks that the light and tone level follows a curve from -80 to -20 dBm
 static void testC3() {
   selected = 0;
   checkInt("C3", "0 gives 0", updateRssi(0), 0);
@@ -182,7 +182,7 @@ static void testC3() {
   updateRssi(0);
 }
 
-// test to check updateRssi holds steady on a steady signal and 0 clears it
+// checks that a steady signal keeps a steady level and a lost signal drops it to 0
 static void testC4() {
   selected = 0;
   updateRssi(0);
@@ -196,7 +196,7 @@ static void testC4() {
   updateRssi(0);
 }
 
-// test to check updateRssi starts fresh when a new target is picked
+// checks that picking a new target starts the signal level over
 static void testC5() {
   selected = 0;
   updateRssi(0);
@@ -207,7 +207,7 @@ static void testC5() {
   updateRssi(0);
 }
 
-// test to check updateRssi follows a big jump after 2 seconds
+// checks that the level catches up to a big signal change after 2 seconds
 static void testC6() {
   selected = 0;
   mode = false;
@@ -218,7 +218,7 @@ static void testC6() {
   updateRssi(0);
 }
 
-// test to check the list screen shows 4 rows with a marker on the top one
+// checks that the device list screen shows 4 rows with an arrow on the selected one
 static void testD1() {
   loadFive();
   checkStr("D1", "position 0 shows A to D", deviceListScreen(0),
@@ -227,14 +227,14 @@ static void testD1() {
            String(">") + NET_E + "\n " + NET_A + "\n " + NET_B + "\n " + NET_C + "\n");
 }
 
-// test to check the list screen wraps backward for a negative position
+// checks that the device list screen wraps when scrolling backward past the top
 static void testD2() {
   loadFive();
   checkStr("D2", "position -1 shows E, A, B, C", deviceListScreen(-1),
            String(">") + NET_E + "\n " + NET_A + "\n " + NET_B + "\n " + NET_C + "\n");
 }
 
-// test to check the list screen shows only as many rows as devices
+// checks that the device list screen only shows as many rows as there are devices
 static void testD3() {
   clearDeviceLists();
   updateList(NET_A, -60, 1);
@@ -243,7 +243,7 @@ static void testD3() {
            String(">") + NET_A + "\n " + NET_B + "\n");
 }
 
-// test to check long names are cut to 19 characters on the list screen
+// checks that long device names are cut to fit on the device list screen
 static void testD4() {
   clearDeviceLists();
   updateList(LONG_NAME, -60, 1);
@@ -251,13 +251,13 @@ static void testD4() {
            String(">") + String(LONG_NAME).substring(0, 19) + "\n");
 }
 
-// test to check an empty list shows No devices found
+// checks that an empty list shows No devices found
 static void testD5() {
   clearDeviceLists();
   checkStr("D5", "empty list message", deviceListScreen(0), "No devices found");
 }
 
-// test to check the searching screen puts the name on line 2, cut to 20 characters
+// checks that the searching screen shows the target name on the second line
 static void testD6() {
   checkStr("D6", "short name", searchingScreen(NET_A), String("Searching for: \n") + NET_A);
   checkStr("D6", "long name cut to 20", searchingScreen(LONG_NAME),
@@ -285,7 +285,7 @@ static void checkModeOutputs(const char* id, bool wifi) {
   checkScreen(id, wifi ? WIFI_SCREEN : BLE_SCREEN);
 }
 
-// test to check Idle with no input stays in Idle
+// checks that Idle stays in Idle when nothing happens
 static void testE1() {
   loadThree(); unsigned long t = nextClock();
   full_state s = makeState(s_IDLE, "", true, 0, 0, t - 500);
@@ -293,7 +293,7 @@ static void testE1() {
   checkNoOutputs("E1");
 }
 
-// test to check Idle ignores the button
+// checks that pressing the button in Idle does nothing
 static void testE2() {
   loadThree(); unsigned long t = nextClock();
   full_state s = makeState(s_IDLE, "", true, 0, 0, t - 500);
@@ -301,7 +301,7 @@ static void testE2() {
   checkNoOutputs("E2");
 }
 
-// test to check Idle ignores movement
+// checks that moving the device in Idle does nothing
 static void testE3() {
   loadThree(); unsigned long t = nextClock();
   full_state s = makeState(s_IDLE, "", true, 0, 0, t - 500);
@@ -309,7 +309,7 @@ static void testE3() {
   checkNoOutputs("E3");
 }
 
-// test to check Idle has no timer and stays put after 5 seconds
+// checks that Idle has no timer and stays in Idle after 5 seconds
 static void testE4() {
   loadThree(); unsigned long t = nextClock();
   full_state s = makeState(s_IDLE, "", true, 0, 0, t - 5000);
@@ -317,7 +317,7 @@ static void testE4() {
   checkNoOutputs("E4");
 }
 
-// test to check a knob turn in Idle asks for a new list and goes to Browse
+// checks that turning the knob in Idle scans for devices and opens the device list
 static void testE5() {
   loadThree(); unsigned long t = nextClock();
   full_state s = makeState(s_IDLE, "", true, 0, 0, t - 500);
@@ -328,7 +328,7 @@ static void testE5() {
   checkNoLightOrTone("E5");
 }
 
-// test to check a knob turn with the button in Idle still goes to Browse
+// checks that turning the knob and pressing the button together in Idle still opens the device list
 static void testE6() {
   loadThree(); unsigned long t = nextClock();
   full_state s = makeState(s_IDLE, "", true, 0, 0, t - 500);
@@ -339,7 +339,7 @@ static void testE6() {
   checkNoLightOrTone("E6");
 }
 
-// test to check a knob turn in Browse picks a new target and finishes within 500 ms
+// checks that turning the knob in Browse picks a new target and updates the screen within 500 ms
 static void testE7() {
   loadThree(); unsigned long t = nextClock();
   full_state s = makeState(s_BROWSE, NET_A, true, -60, 50, t - 500);
@@ -351,7 +351,7 @@ static void testE7() {
   report(stepAfter - stepBefore < 500, "E7", "finishes within 500 ms");
 }
 
-// test to check a knob turn back to the same target in Browse keeps its readings
+// checks that turning back to the same target in Browse keeps its signal readings
 static void testE8() {
   loadThree(); unsigned long t = nextClock();
   full_state s = makeState(s_BROWSE, NET_A, true, -60, 50, t - 500);
@@ -362,7 +362,7 @@ static void testE8() {
   checkNoLightOrTone("E8");
 }
 
-// test to check a knob turn in Browse wins over the 3 second timer
+// checks that a knob turn in Browse restarts the 3 second timer instead of starting a scan
 static void testE9() {
   loadThree(); unsigned long t = nextClock();
   full_state s = makeState(s_BROWSE, NET_A, true, -60, 50, t - 5000);
@@ -373,7 +373,7 @@ static void testE9() {
   checkNoLightOrTone("E9");
 }
 
-// test to check Browse waits at 2999 ms
+// checks that Browse does not start scanning at 2999 ms
 static void testE10() {
   loadThree(); unsigned long t = nextClock();
   full_state s = makeState(s_BROWSE, NET_A, true, 0, 0, t - 2999);
@@ -381,7 +381,7 @@ static void testE10() {
   checkNoOutputs("E10");
 }
 
-// test to check Browse ignores movement
+// checks that moving the device in Browse does nothing
 static void testE11() {
   loadThree(); unsigned long t = nextClock();
   full_state s = makeState(s_BROWSE, NET_A, true, 0, 0, t - 2999);
@@ -389,7 +389,7 @@ static void testE11() {
   checkNoOutputs("E11");
 }
 
-// test to check Browse scans for the target and goes to Scan at 3000 ms
+// checks that Browse starts scanning for the target after 3 seconds
 static void testE12() {
   loadThree(); unsigned long t = nextClock();
   full_state s = makeState(s_BROWSE, NET_A, true, 0, 0, t - 3000);
@@ -400,7 +400,7 @@ static void testE12() {
   checkNoLightOrTone("E12");
 }
 
-// test to check Browse goes to Scan at 3000 ms even while moving
+// checks that Browse starts scanning after 3 seconds even if the device is moving
 static void testE13() {
   loadThree(); unsigned long t = nextClock();
   full_state s = makeState(s_BROWSE, NET_A, true, 0, 0, t - 3000);
@@ -411,7 +411,7 @@ static void testE13() {
   checkNoLightOrTone("E13");
 }
 
-// test to check the button in Browse switches WiFi to BLE and goes to Update mode
+// checks that pressing the button in Browse switches WiFi to BLE and opens the mode screen
 static void testE14() {
   loadThree(); unsigned long t = nextClock();
   full_state s = makeState(s_BROWSE, NET_A, true, -60, 50, t - 500);
@@ -420,7 +420,7 @@ static void testE14() {
   checkModeOutputs("E14", false);
 }
 
-// test to check the button in Browse wins over a knob turn
+// checks that the button wins over a knob turn in Browse
 static void testE15() {
   loadThree(); unsigned long t = nextClock();
   full_state s = makeState(s_BROWSE, NET_A, true, -60, 50, t - 500);
@@ -429,7 +429,7 @@ static void testE15() {
   checkModeOutputs("E15", false);
 }
 
-// test to check the button in Browse wins over the 3 second timer
+// checks that the button wins over the 3 second timer in Browse
 static void testE16() {
   loadThree(); unsigned long t = nextClock();
   full_state s = makeState(s_BROWSE, NET_A, true, -60, 50, t - 5000);
@@ -438,7 +438,7 @@ static void testE16() {
   checkModeOutputs("E16", false);
 }
 
-// test to check the button in Update mode switches the mode again
+// checks that pressing the button again on the mode screen switches the mode back
 static full_state testE17() {
   loadThree(); unsigned long t = nextClock();
   full_state s = makeState(s_UPDATE, NET_A, false, 0, 0, t - 500);
@@ -448,14 +448,14 @@ static full_state testE17() {
   return r;
 }
 
-// test to check a second press within 200 ms is ignored
+// checks that a second button press within 200 ms is ignored
 static void testE18(const full_state& afterE17) {
   full_state r = runStep(afterE17, true, false, false, 0, testClock + 100);
   checkNothingChanged("E18", r, afterE17);
   checkNoOutputs("E18");
 }
 
-// test to check the button in Update mode wins over a knob turn
+// checks that the button wins over a knob turn on the mode screen
 static void testE19() {
   loadThree(); unsigned long t = nextClock();
   full_state s = makeState(s_UPDATE, NET_A, true, 0, 0, t - 500);
@@ -464,7 +464,7 @@ static void testE19() {
   checkModeOutputs("E19", false);
 }
 
-// test to check Update mode waits at 2999 ms
+// checks that the mode screen does not leave at 2999 ms
 static void testE20() {
   loadThree(); unsigned long t = nextClock();
   full_state s = makeState(s_UPDATE, NET_A, true, 0, 0, t - 2999);
@@ -472,7 +472,7 @@ static void testE20() {
   checkNoOutputs("E20");
 }
 
-// test to check Update mode ignores movement
+// checks that moving the device on the mode screen does nothing
 static void testE21() {
   loadThree(); unsigned long t = nextClock();
   full_state s = makeState(s_UPDATE, NET_A, true, 0, 0, t - 2999);
@@ -480,7 +480,7 @@ static void testE21() {
   checkNoOutputs("E21");
 }
 
-// test to check Update mode asks for a new WiFi list and goes to Browse at 3000 ms
+// checks that the mode screen scans for WiFi networks and opens the list after 3 seconds
 static void testE22() {
   loadThree(); unsigned long t = nextClock();
   full_state s = makeState(s_UPDATE, NET_A, true, 0, 0, t - 3000);
@@ -491,7 +491,7 @@ static void testE22() {
   checkNoLightOrTone("E22");
 }
 
-// test to check a knob turn in Update mode asks for a new BLE list and goes to Browse
+// checks that a knob turn on the mode screen skips the wait and opens the BLE list
 static void testE23() {
   loadThree(); unsigned long t = nextClock();
   full_state s = makeState(s_UPDATE, NET_A, false, 0, 0, t - 500);
@@ -502,7 +502,7 @@ static void testE23() {
   checkNoLightOrTone("E23");
 }
 
-// test to check holding still in Scan scans again and smooths the reading
+// checks that holding still while tracking scans again and smooths the reading
 static void testE24() {
   loadThree(); unsigned long t = nextClock();
   full_state s = makeState(s_SCAN_CALC, NET_A, true, 0, 0, t - 500);
@@ -513,7 +513,7 @@ static void testE24() {
   checkNoLightOrTone("E24");
 }
 
-// test to check a steady reading in Scan keeps smoothedRssi steady
+// checks that a steady signal while tracking keeps the smoothed reading steady
 static void testE25() {
   loadThree(); unsigned long t = nextClock();
   full_state s = makeState(s_SCAN_CALC, NET_A, true, -60, 50, t - 500);
@@ -524,7 +524,7 @@ static void testE25() {
   checkNoLightOrTone("E25");
 }
 
-// test to check a lost target in Scan drops rssi and smoothedRssi to 0
+// checks that losing the target while tracking drops its readings to 0
 static void testE26() {
   loadThree(); unsigned long t = nextClock();
   full_state s = makeState(s_SCAN_CALC, "UT_MISSING", true, -60, 50, t - 500);
@@ -535,7 +535,7 @@ static void testE26() {
   checkNoLightOrTone("E26");
 }
 
-// test to check Scan has no timer and keeps scanning in BLE mode after 10 seconds
+// checks that tracking has no timer and keeps scanning in BLE mode after 10 seconds
 static void testE27() {
   loadThree(); unsigned long t = nextClock();
   full_state s = makeState(s_SCAN_CALC, NET_A, false, -60, 50, t - 10000);
@@ -546,7 +546,7 @@ static void testE27() {
   checkNoLightOrTone("E27");
 }
 
-// test to check moving in Scan sets the screen, light and tone without scanning
+// checks that moving while tracking updates the screen, light and tone without scanning
 static void testE28() {
   loadThree(); unsigned long t = nextClock();
   selected = 0;
@@ -563,7 +563,7 @@ static void testE28() {
   updateRssi(0);
 }
 
-// test to check a knob turn in Scan turns off the light and tone and finishes within 500 ms
+// checks that a knob turn while tracking turns off the light and tone and opens the device list within 500 ms
 static void testE29() {
   loadThree(); unsigned long t = nextClock();
   full_state s = makeState(s_SCAN_CALC, NET_A, true, -60, 50, t - 500);
@@ -575,7 +575,7 @@ static void testE29() {
   report(stepAfter - stepBefore < 500, "E29", "finishes within 500 ms");
 }
 
-// test to check a knob turn in Scan wins over movement
+// checks that a knob turn wins over movement while tracking
 static void testE30() {
   loadThree(); unsigned long t = nextClock();
   full_state s = makeState(s_SCAN_CALC, NET_A, true, -60, 50, t - 500);
@@ -586,7 +586,7 @@ static void testE30() {
   checkScreen("E30", listScreen(NET_B, NET_C, NET_A));
 }
 
-// test to check the button in Scan switches the mode and goes to Update mode
+// checks that pressing the button while tracking switches the mode and opens the mode screen
 static void testE31() {
   loadThree(); unsigned long t = nextClock();
   full_state s = makeState(s_SCAN_CALC, NET_A, true, -60, 50, t - 500);
@@ -595,7 +595,7 @@ static void testE31() {
   checkModeOutputs("E31", false);
 }
 
-// test to check the button in Scan wins over a knob turn
+// checks that the button wins over a knob turn while tracking
 static void testE32() {
   loadThree(); unsigned long t = nextClock();
   full_state s = makeState(s_SCAN_CALC, NET_A, true, -60, 50, t - 500);
@@ -604,7 +604,7 @@ static void testE32() {
   checkModeOutputs("E32", false);
 }
 
-// test to check the button in Scan wins over movement
+// checks that the button wins over movement while tracking
 static void testE33() {
   loadThree(); unsigned long t = nextClock();
   full_state s = makeState(s_SCAN_CALC, NET_A, true, -60, 50, t - 500);
@@ -613,7 +613,7 @@ static void testE33() {
   checkModeOutputs("E33", false);
 }
 
-// test to check Safety 1, Browse never goes to Scan before 3000 ms whatever the inputs
+// checks safety 1, Browse never starts scanning before 3 seconds for any combination of inputs
 static void testF1() {
   const unsigned long waits[3] = {0, 1500, 2999};
   int bad = 0;
@@ -631,7 +631,7 @@ static void testF1() {
   checkInt("F1", "24 cases, none go to Scan", bad, 0);
 }
 
-// test to check Safety 2, only the button ever leads into Update mode
+// checks safety 2, only a button press can open the mode screen
 static void testF2() {
   const fsm_state starts[3] = {s_IDLE, s_BROWSE, s_SCAN_CALC};
   const unsigned long waits[2] = {500, 5000};
@@ -650,7 +650,7 @@ static void testF2() {
   checkInt("F2", "24 cases without the button, none go to Update mode", bad, 0);
 }
 
-// test to check Liveness 1, a knob turn in Idle always opens the list
+// checks liveness 1, a knob turn in Idle always opens the device list
 static void testF3() {
   int bad = 0;
   for (int b = 0; b < 2; b++)
@@ -665,7 +665,7 @@ static void testF3() {
   checkInt("F3", "4 cases, all go to Browse", bad, 0);
 }
 
-// test to check Liveness 2, a target left alone for 3 s in Browse always starts a scan
+// checks liveness 2, a target left alone for 3 seconds in Browse always gets scanned
 static void testF4() {
   const unsigned long waits[2] = {3000, 10000};
   int bad = 0;
@@ -681,7 +681,7 @@ static void testF4() {
   checkInt("F4", "4 cases, all go to Scan", bad, 0);
 }
 
-// test to check Liveness 3, the button in Browse always opens Update mode
+// checks liveness 3, a button press in Browse always opens the mode screen
 static void testF5() {
   const unsigned long waits[2] = {500, 5000};
   int bad = 0;

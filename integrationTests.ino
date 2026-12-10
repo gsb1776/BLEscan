@@ -19,7 +19,7 @@ static bool looksLikeMac(const String& s) {
   return true;
 }
 
-// test to check the watchdog restarts the board when the program stops petting it
+// checks that the watchdog restarts the board when the program stops resetting it
 static void testW1() {
   if (R_SYSTEM->RSTSR1_b.WDTRF) {
     R_SYSTEM->RSTSR1_b.WDTRF = 0;
@@ -32,7 +32,7 @@ static void testW1() {
   report(false, "W1", "board was restarted by the watchdog");
 }
 
-// test to check a WiFi list scan replaces the list with real, named, unique networks
+// checks that a real WiFi scan fills the list with named networks and no repeats
 static void testG1() {
   loadThree();
   int first = updateWifi("");
@@ -51,7 +51,7 @@ static void testG1() {
   checkInt("G1", "returns the first network's RSSI", first, deviceCount > 0 ? deviceRSSI[0] : 0);
 }
 
-// test to check a WiFi target scan holds the last reading and adds no networks
+// checks that a WiFi scan for one target keeps its last reading and adds nothing to the list
 static void testG2() {
   loadThree();
   delay(1100);
@@ -59,7 +59,7 @@ static void testG2() {
   checkInt("G2", "no new networks added", deviceCount, 3);
 }
 
-// test to check a second WiFi scan within 1 second reuses the last reading
+// checks that a second WiFi scan within 1 second reuses the last result
 static void testG3() {
   loadThree();
   unsigned long start = millis();
@@ -69,7 +69,7 @@ static void testG3() {
   report(took < 500, "G3", "returns right away with no new scan");
 }
 
-// test to check a knob turn during a WiFi scan throws that reading away
+// checks that a knob turn during a WiFi scan throws that reading away
 static void testG4() {
   loadThree();
   delay(1100);
@@ -79,13 +79,13 @@ static void testG4() {
   checkInt("G4", "reading is 0 when the knob turned", r, 0);
 }
 
-// test to check a WiFi target scan gives 0 for a network not in the list
+// checks that a WiFi scan for a network not in the list gives 0
 static void testG5() {
   loadThree();
   checkInt("G5", "missing network gives 0", updateWifi("UT_MISSING"), 0);
 }
 
-// test to check a Bluetooth target scan holds a listed reading and ignores case
+// checks that a BLE scan for one target keeps its reading and ignores upper or lower case
 static void testG6() {
   clearDeviceLists();
   updateList("ut:ble:aa", -65, 1000);
@@ -95,7 +95,7 @@ static void testG6() {
   checkInt("G6", "no new devices added", deviceCount, 1);
 }
 
-// test to check a Bluetooth list scan replaces the list with real lowercase addresses
+// checks that a real BLE scan fills the list with real device addresses
 static void testG7() {
   loadThree();
   updateBLE("");
@@ -109,7 +109,7 @@ static void testG7() {
   report(macs, "G7", "every entry is a lowercase address like 1a:2b:3c:4d:5e:6f");
 }
 
-// test to check scanForTarget sends WiFi mode to the WiFi scanner and BLE mode to the Bluetooth scanner
+// checks that WiFi mode uses the WiFi scanner and BLE mode uses the BLE scanner
 static void testG8() {
   clearDeviceLists();
   updateList("ut:ble:aa", -65, 1000);
@@ -118,7 +118,7 @@ static void testG8() {
   checkInt("G8", "WiFi mode finds the exact name", scanForTarget("ut:ble:aa", true), -65);
 }
 
-// test to check use case 1, tracking a Bluetooth device picked from a real scan
+// checks use case 1, picking a BLE device from a real scan and tracking it
 static void testH1() {
   clearDeviceLists();
   full_state s = makeState(s_IDLE, "", false, 0, 0, millis());
@@ -141,7 +141,7 @@ static void testH1() {
   checkNothingChanged("H1", runStep(s, false, true, false, 0, millis()), s);
 }
 
-// test to check use case 2, finding and tracking a WiFi network from a real scan
+// checks use case 2, picking a WiFi network from a real scan and tracking it
 static void testH2() {
   clearDeviceLists();
   full_state s = makeState(s_IDLE, "", true, 0, 0, millis());
@@ -162,7 +162,7 @@ static void testH2() {
   checkNothingChanged("H2", runStep(s, false, true, false, 0, millis()), s);
 }
 
-// test to check use case 3, switching from the WiFi list to the Bluetooth list
+// checks use case 3, switching from the WiFi list to the BLE list with the button
 static void testH3() {
   updateWifi("");
   report(deviceCount > 0, "H3", "WiFi list has networks");
