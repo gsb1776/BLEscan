@@ -6,7 +6,7 @@
 
 void setup() {
   // IMPORTANT: Make sure to unplug and replug if you get missing MCU messages
-  // There are problems with it running something before, plugging in wire, and then trying to reupload
+  // There are problems with it running something before, plugging in USB, and then trying to reupload
   // Leads to issues with nothing over wire
   Serial.begin(9600);
 
