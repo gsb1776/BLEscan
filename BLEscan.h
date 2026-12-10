@@ -2,7 +2,7 @@
 #pragma once
 #include <Arduino.h>
 
-//#define TESTING
+// #define TESTING
 
 // State struct def
 typedef enum {
